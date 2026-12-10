@@ -48,11 +48,11 @@ export const OPTIONAL_SKYBOX_FILES = {
 export const ASSET_SLOT_MANIFEST: AssetSlotEntry[] = [
   // Hub slots (each variant mounts inside its own variant Group so zero overlap occurs)
   { slotId: 'hub_podium', glbFile: 'models/xone-podium.glb', parentZone: 'hub', targetHeight: 0.62, position: [0, 0, 0], rotationY: 0, behavior: 'static' },
-  { slotId: 'hub_x_gate', glbFile: 'models/xone-x-gate.glb', parentZone: 'hub', targetHeight: 3.8, position: [0, 0.52, -0.6], rotationY: 0, behavior: 'audio-reactive' },
-  { slotId: 'hub_neon_sign', glbFile: 'models/xone-neon-sign.glb', parentZone: 'hub', targetHeight: 1.35, position: [0, 2.75, -0.62], rotationY: 0, behavior: 'audio-reactive' },
+  { slotId: 'hub_x_gate', glbFile: 'models/xone-x-gate.glb', parentZone: 'hub', targetHeight: 3.05, position: [0, 0.48, -1.55], rotationY: 0, behavior: 'audio-reactive' },
+  { slotId: 'hub_neon_sign', glbFile: 'models/xone-neon-sign.glb', parentZone: 'hub', targetHeight: 1.05, position: [0, 3.52, -1.55], rotationY: 0, behavior: 'audio-reactive' },
   { slotId: 'hub_music_neon', glbFile: 'models/xone-music-neon.glb', parentZone: 'hub', targetHeight: 2.2, position: [0, 0.64, -0.2], rotationY: 0, behavior: 'audio-reactive' },
   { slotId: 'hub_logo_drone', glbFile: 'models/xone-logo-drone.glb', parentZone: 'hub', targetHeight: 1.05, position: [1.65, 2.9, 0.95], rotationY: 0.4, behavior: 'slow-spin' },
-  { slotId: 'hub_vinyl_turntable', glbFile: 'models/vinyl-turntable.glb', parentZone: 'hub', targetHeight: 0.85, position: [0, 0.62, 0.52], rotationY: 0.15, behavior: 'slow-spin' },
+  { slotId: 'hub_vinyl_turntable', glbFile: 'models/vinyl-turntable.glb', parentZone: 'hub', targetHeight: 0.92, position: [0, 0.62, 0.92], rotationY: 0.15, behavior: 'slow-spin' },
   { slotId: 'hub_lotus_pedestal', glbFile: 'models/dai-hoa-sen.glb', parentZone: 'hub', targetHeight: 1.6, position: [0, 0.62, 0], rotationY: 0, behavior: 'slow-spin' },
 
   // B2B slots (cafe vs grand piano mount into separate b2bVariants containers)
@@ -115,9 +115,9 @@ export const ASSET_SLOT_MANIFEST: AssetSlotEntry[] = [
 
   // Animated Creature slots
   { slotId: 'creature_lac_bird', glbFile: 'models/chim-lac.glb', parentZone: 'ben_trong_dong', targetHeight: 0.9, position: [5.4, 4.4, 4.4], rotationY: 0, behavior: 'winged-bird' },
-  { slotId: 'creature_phoenix', glbFile: 'models/phuong-hoang-bay.glb', parentZone: 'hub', targetHeight: 1.25, position: [0, 6.4, 0], rotationY: 0, behavior: 'winged-bird' },
-  { slotId: 'creature_qilin', glbFile: 'models/ky-lan-dong.glb', parentZone: 'ben_trong_dong', targetHeight: 1.35, position: [3.35, 0.22, 4.95], rotationY: -0.7, behavior: 'living-creature' },
-  { slotId: 'creature_sacred_turtle', glbFile: 'models/rua-than-quy.glb', parentZone: 'ben_trong_dong', targetHeight: 0.72, position: [5.5, 0.08, 6.75], rotationY: -0.35, behavior: 'living-creature' },
+  { slotId: 'creature_phoenix', glbFile: 'models/phuong-hoang-bay.glb', parentZone: 'hub', targetHeight: 1.45, position: [0, 6.2, 0], rotationY: 0, behavior: 'winged-bird' },
+  { slotId: 'creature_qilin', glbFile: 'models/ky-lan-dong.glb', parentZone: 'ben_trong_dong', targetHeight: 1.4, position: [2.85, 0.22, 4.35], rotationY: 0.65, behavior: 'living-creature' },
+  { slotId: 'creature_sacred_turtle', glbFile: 'models/rua-than-quy.glb', parentZone: 'ben_trong_dong', targetHeight: 0.88, position: [5.5, 0.1, 6.75], rotationY: -0.45, behavior: 'living-creature' },
 ];
 
 export interface HydratedAssetHooks {

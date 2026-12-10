@@ -394,8 +394,8 @@ export class LivingCreaturesSystem {
       {
         id: 'qilin',
         slotId: 'creature_qilin',
-        pos: [3.35, 0.22, 4.95],
-        rotY: -0.7,
+        pos: [2.85, 0.22, 4.35],
+        rotY: 0.65,
         builder: buildQilinGuardian,
         toastTitle: 'Kỳ Lân Hộ Vệ',
         toastMessage:

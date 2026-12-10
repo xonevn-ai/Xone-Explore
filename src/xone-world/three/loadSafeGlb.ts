@@ -23,8 +23,19 @@ export function computeSafeObjectBounds(root: THREE.Object3D): THREE.Box3 {
     const positionAttr = child.geometry?.getAttribute('position');
     if (!positionAttr) return;
 
+    const skinnedMesh =
+      child instanceof THREE.SkinnedMesh && child.skeleton ? child : null;
+    if (skinnedMesh) {
+      skinnedMesh.skeleton.update();
+      skinnedMesh.frustumCulled = false;
+    }
+
     for (let i = 0; i < positionAttr.count; i += 1) {
-      vertex.set(positionAttr.getX(i), positionAttr.getY(i), positionAttr.getZ(i));
+      if (skinnedMesh) {
+        skinnedMesh.getVertexPosition(i, vertex);
+      } else {
+        vertex.set(positionAttr.getX(i), positionAttr.getY(i), positionAttr.getZ(i));
+      }
       vertex.applyMatrix4(child.matrixWorld);
       bounds.expandByPoint(vertex);
     }

@@ -11,15 +11,15 @@
 
 ![XONE World 3D — Toàn cảnh đảo nổi tương tác](./docs/images/01-overview-hub.png)
 
-| Không gian B2B & Cafe 3D | Di sản Bến Trống Đồng 3D |
+| Grand Piano Lounge & Cổng Art-Deco | Di sản Bến Trống Đồng 3D |
 | :---: | :---: |
-| ![Không gian B2B XONE](./docs/images/02-b2b-studio.png) | ![Bến Trống Đồng 3D](./docs/images/03-ben-trong-dong-3d.png) |
+| ![Không gian B2B Grand Piano Lounge](./docs/images/02-b2b-studio.png) | ![Bến Trống Đồng 3D](./docs/images/03-ben-trong-dong-3d.png) |
 
 ---
 
-## 5 Phân khu & 11 Mô hình 3D thật trên Đảo Nổi XONE World 3D
+## 5 Phân khu, 32 Mô hình 3D & 3 Bầu trời 4K trên XONE World 3D
 
-Tích hợp sẵn **11 mô hình `.glb` thật** (bục & biển neon XONE MEDIA, bộ bàn ghế acoustic, bàn DJ/Studio 4-deck, tinh thể pha lê AI, trống đồng Đông Sơn, nhà sàn Lạc Việt, tre làng, chim Lạc, cây xanh CC0) tự động fallback sang hình khối thủ tục tức thì nếu ngoại tuyến:
+Tích hợp sẵn **32 mô hình `.glb` thật** (gồm **3 linh vật có animation**: Phượng Hoàng bay vỗ cánh, Kỳ Lân, Rùa Thần Quy; Cổng X & biển neon XONE, Grand Piano, Art-Deco Arch, loa Line-Array, máy đĩa than, Đài Hoa Sen, Cổng vòm tre, Trống đồng Đông Sơn, Nhà sàn Lạc Việt, Dãy núi đá vôi Vịnh Di Sản, cây hoa CC0) + **3 bầu trời HDRI 4K CC0** và mặt nước phản chiếu sóng biển theo thời gian thực:
 
 | Phân khu | Nội dung tương tác | Liên kết thực tế trên XONE |
 | :--- | :--- | :--- |
@@ -29,7 +29,8 @@ Tích hợp sẵn **11 mô hình `.glb` thật** (bục & biển neon XONE MEDIA
 | **4. Sáng tạo AI & Sàn Nhạc** | Mô phỏng chấm điểm **AI Critic 11 tiêu chí**, Karaoke 9:16, Video Studio, Songwriters 2026 & bảng 4 gói giấy phép **KHÔNG độc quyền** minh bạch | [/tao-nhac](https://xone.vn/tao-nhac) · [/san-nhac](https://xone.vn/san-nhac) |
 | **5. Bến Trống Đồng 3D & 6 Game** | Tiểu cảnh Trống đồng Đông Sơn, nhà sàn Lạc Việt, chim Lạc & danh mục 6 tựa game thư giãn thuộc Phòng Giải Trí | [/giai-tri/ben-trong-dong](https://xone.vn/giai-tri/ben-trong-dong) |
 
-### Tiện ích nổi bật đi kèm
+### Tiện ích & Tùy chỉnh nổi bật đi kèm
+- **Xưởng Tùy Chỉnh Không Gian 3D (4 tab + 4 Chủ đề 1 chạm):** Chuyển trực tiếp **5 bầu trời** (3 HDRI 4K CC0 + Đêm Cực Quang + Lễ Hội Đèn Trời), **4 thời tiết** (Quang đãng, Mưa nhẹ kèm âm thanh mưa, Hoa rơi, Đom đóm), **tốc độ/biên độ/preset sóng biển & sức/hướng gió** làm cây hoa lung lay, **4 không gian**, **đổi vật thể & linh vật sống động**, **pháo hoa 3D**, **chế độ Tự chuyển ngày–đêm** và **chụp ảnh 3D HD (PNG)**.
 - **Auto-Tour 60 giây & Chế độ Quay Video:** Tự động lướt camera qua 5 phân khu kèm phụ đề tiếng Việt, hỗ trợ khung hướng dẫn `16:9` / `9:16` để quay clip giới thiệu.
 - **Trắc nghiệm 30 giây "Định Danh Âm Thanh XONE":** Gợi ý 2 điểm chạm phù hợp nhất trên `xone.vn` và xuất **Thẻ Chia Sẻ PNG** khổ `1:1` / `9:16` bằng Canvas 2D.
 - **Quản trị hiệu năng linh hoạt:** Hỗ trợ 3 chế độ `Tự động`, `Cao` và `Tiết kiệm pin (30fps)` cho điện thoại, kèm dự phòng mượt mà nếu thiết bị tắt WebGL.

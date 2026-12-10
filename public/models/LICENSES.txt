@@ -1,10 +1,24 @@
-Bản quyền mô hình 3D trong public/models/ (Xone-Explore):
+Bản quyền tài nguyên 3D & Bầu trời 360° trong Xone-Explore:
 
 1. Mã nguồn ứng dụng web (`src/`, `.github/`, `index.html`, `vite.config.ts`) phát hành theo giấy phép MIT (xem tệp LICENSE ở gốc repository).
 
-2. Các mô hình 3D tài sản của XONE Media (chỉ phục vụ hiển thị trong bản demo tương tác Xone-Explore):
-   - `xone-podium.glb`, `xone-neon-sign.glb`: dựng Blender từ nhận diện vector chính thức của XONE Media.
-   - `cafe-set.glb`, `dj-studio-booth.glb`, `ai-crystal.glb`, `trong-dong.glb`, `nha-san.glb`, `chim-lac.glb`, `tre-lang.glb`: tài sản 3D thương mại của XONE Media (tạo từ concept nội bộ XONE qua Tripo3D Pro/Max).
+2. 24 mô hình 3D tài sản của XONE Media (`public/models/`, phục vụ hiển thị trong bản demo tương tác Xone-Explore):
+   - Nhóm dựng Blender từ nhận diện vector chính thức của XONE Media:
+     `xone-podium.glb`, `xone-x-gate.glb`, `xone-neon-sign.glb`, `xone-music-neon.glb`.
+   - Nhóm tài sản sân khấu, nhạc cụ & linh vật thương mại của XONE Media (Tripo3D Pro/Max từ concept nội bộ XONE):
+     `xone-logo-drone.glb`, `vinyl-turntable.glb`, `dai-hoa-sen.glb`, `art-deco-arch.glb`, `cafe-set.glb`,
+     `grand-piano.glb`, `dj-studio-booth.glb`, `concert-speakers.glb`, `ai-crystal.glb`,
+     `cong-vom-tre.glb`, `trong-dong.glb`, `nha-san.glb`, `nha-hoi-cha.glb`, `ben-thuyen.glb`,
+     `dai-lua-hieu.glb`, `tre-lang.glb`, `nui-karst.glb`,
+     `chim-lac.glb`, `phuong-hoang-bay.glb`, `ky-lan-dong.glb`, `rua-than-quy.glb`.
 
-3. Các mô hình thiên nhiên CC0 1.0 Universal (Public Domain):
-   - `coffee-tree.glb` (`Bush_Common`) và `world-tree.glb` (`CommonTree_5`) đóng gói từ bộ "Stylized Nature Pack" của Quaternius (https://quaternius.com/), giấy phép CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+3. 7 mô hình thiên nhiên CC0 1.0 Universal (Public Domain):
+   - `coffee-tree.glb`, `world-tree.glb`, `monstera.glb`, `hydrangea.glb`, `tulip-gold.glb`,
+     `mai-vang.glb`, `da-tang.glb`: đóng gói từ "Stylized Nature Pack / MegaKit" của Quaternius (https://quaternius.com/),
+     giấy phép CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+4. 3 Bầu trời Equirectangular 4K CC0 1.0 Universal (`public/sky/`):
+   - `sky-day.webp` ("Kloofendal 48d Partly Cloudy (Pure Sky)"),
+   - `sky-mist.webp` ("Kloofendal Misty Morning (Pure Sky)"),
+   - `sky-sunset.webp` ("Qwantani Sunset (Pure Sky)"):
+     thu nhỏ từ HDRI của Poly Haven (https://polyhaven.com), giấy phép CC0 1.0 Universal.
