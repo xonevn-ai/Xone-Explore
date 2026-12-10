@@ -1,5 +1,9 @@
-import { XoneWorld } from './xone-world';
+import { XoneWorld, XoneWorldErrorBoundary } from './xone-world';
 
 export default function App() {
-  return <XoneWorld />;
+  return (
+    <XoneWorldErrorBoundary>
+      <XoneWorld />
+    </XoneWorldErrorBoundary>
+  );
 }

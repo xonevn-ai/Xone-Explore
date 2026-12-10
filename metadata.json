@@ -1,6 +1,0 @@
-{
-  "name": "XONE World 3D — Tổ Hợp Trải Nghiệm Tương Tác XONE Media",
-  "description": "Tổ hợp trải nghiệm tương tác 3D giới thiệu hệ sinh thái âm nhạc B2B, phòng thu AI trên thiết bị, sàn nhạc không độc quyền và không gian di sản Bến Trống Đồng của XONE Media.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

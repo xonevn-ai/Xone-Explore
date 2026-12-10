@@ -92,7 +92,7 @@ export function BenTrongDongPanel({
           type="button"
           onClick={() =>
             onNavigateRequest(
-              '/gop-y',
+              '/lien-he',
               'Góp ý & Đồng hành cùng XONE',
               'Mọi nhận xét về âm nhạc, kiến trúc di sản 3D và tính năng đều giúp XONE hoàn thiện hơn mỗi ngày.',
             )

@@ -1,0 +1,67 @@
+# XONE World 3D — Khám phá hệ sinh thái XONE Media
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](./LICENSE)
+[![Live Showcase](https://img.shields.io/badge/Demo-GitHub%20Pages-0b1320.svg)](https://xonevn-ai.github.io/Xone-Explore/)
+[![XONE Official](https://img.shields.io/badge/Trang%20ch%C3%ADnh-xone.vn-10b981.svg)](https://xone.vn)
+[![Zero API Key](https://img.shields.io/badge/Ch%E1%BA%A1y%20100%25%20Client-Zero%20API%20Key-facc15.svg)](#ch%E1%BA%A1y-c%E1%BB%A5c-b%E1%BB%99-2-l%E1%BB%87nh)
+
+> **Tổ hợp trải nghiệm tương tác 3D miễn phí (mã nguồn mở MIT)** giới thiệu hệ sinh thái âm nhạc Việt [**XONE Media (`xone.vn`)**](https://xone.vn): nhạc nền thương mại **KHÔNG độc quyền** cho 11 không gian B2B, phòng thu Web Audio & 8 công cụ AI chạy trên thiết bị, quy trình sáng tạo AI minh bạch, Sàn Nhạc và không gian di sản **Bến Trống Đồng 3D**.
+>
+> *English summary: Open-source interactive 3D showcase built with React 19, TypeScript, Tailwind CSS v4, Three.js, and pure Web Audio API synthesis. Runs 100% client-side with zero API keys or external media dependencies.*
+
+---
+
+## 5 Phân khu trên Đảo Nổi XONE World 3D
+
+| Phân khu | Nội dung tương tác | Liên kết thực tế trên XONE |
+| :--- | :--- | :--- |
+| **1. Trung tâm XONE Hub** | Lõi sóng âm phản ứng nhạc, các cột mốc phát triển thực tế & tuyên bố minh bạch AI | [xone.vn](https://xone.vn) |
+| **2. Không gian B2B (11 ngành)** | Chọn 11 ngành hàng (Cafe, Nhà hàng, Spa, Gym, Bảo tàng…), đổi ánh sáng 4 khung giờ `07:00 → 20:00`, thử độ ồn nền, dự toán phí & xuất **Kế hoạch Âm thanh PNG** | [/giai-phap](https://xone.vn/giai-phap) |
+| **3. Phòng thu & 8 công cụ AI** | Trộn **4 Stems (`Vocals / Drums / Bass / Other`)** bằng Web Audio tổng hợp, công tắc **Master BS.1770-5 A/B** & danh mục 8 công cụ xử lý tệp trực tiếp trên trình duyệt | [/audio-studio](https://xone.vn/audio-studio) · [/ai/cong-cu](https://xone.vn/ai/cong-cu) |
+| **4. Sáng tạo AI & Sàn Nhạc** | Mô phỏng chấm điểm **AI Critic 11 tiêu chí**, Karaoke 9:16, Video Studio, Songwriters 2026 & bảng 4 gói giấy phép **KHÔNG độc quyền** minh bạch | [/tao-nhac](https://xone.vn/tao-nhac) · [/san-nhac](https://xone.vn/san-nhac) |
+| **5. Bến Trống Đồng 3D & 6 Game** | Tiểu cảnh Trống đồng Đông Sơn, nhà sàn Lạc Việt, chim Lạc & danh mục 6 tựa game thư giãn thuộc Phòng Giải Trí | [/giai-tri/ben-trong-dong](https://xone.vn/giai-tri/ben-trong-dong) |
+
+### Tiện ích nổi bật đi kèm
+- **Auto-Tour 60 giây & Chế độ Quay Video:** Tự động lướt camera qua 5 phân khu kèm phụ đề tiếng Việt, hỗ trợ khung hướng dẫn `16:9` / `9:16` để quay clip giới thiệu.
+- **Trắc nghiệm 30 giây "Định Danh Âm Thanh XONE":** Gợi ý 2 điểm chạm phù hợp nhất trên `xone.vn` và xuất **Thẻ Chia Sẻ PNG** khổ `1:1` / `9:16` bằng Canvas 2D.
+- **Quản trị hiệu năng linh hoạt:** Hỗ trợ 3 chế độ `Tự động`, `Cao` và `Tiết kiệm pin (30fps)` cho điện thoại, kèm dự phòng mượt mà nếu thiết bị tắt WebGL.
+
+---
+
+## Điểm nhấn kỹ thuật (cho cộng đồng lập trình & fork miễn phí)
+
+- **Kiến trúc 3 lớp tách biệt + Adapter (`src/xone-world/`):**
+  - `core/`: Dữ liệu, kịch bản tour, logic quiz, làm sạch URL (`safeUrl.ts`), trình vẽ PNG Canvas 2D.
+  - `three/`: Toàn bộ Three.js (`DioramaEngine.ts`, `proceduralProps.ts`, `loadSafeGlb.ts`) cô lập hoàn toàn khỏi React UI, kèm `dispose()` dọn GPU sạch sẽ.
+  - `adapters/`: `DemoSandboxAdapter.ts` tổng hợp 4 kênh âm thanh Web Audio thuần (không cần file MP3 ngoài, không lỗi CORS) và `XoneWebAdapter.ts` mẫu để đấu nối trình phát thật.
+  - `ui/`: HUD responsive hỗ trợ `ErrorBoundary`, không che khuất đảo 3D, nút chạm tối thiểu `44px` trên mobile.
+- **An toàn & Không thu thập dữ liệu cá nhân (Zero-PII):** Không yêu cầu đăng nhập, không cần biến môi trường hay API key, không gửi dữ liệu người dùng ra ngoài.
+
+---
+
+## Chạy cục bộ (2 lệnh)
+
+Yêu cầu: **Node.js >= 20** và **npm**.
+
+```bash
+npm install
+npm run dev
+```
+
+Mở trình duyệt tại `http://localhost:3000`.
+
+### Kiểm tra kiểu & đóng gói bản sản phẩm
+
+```bash
+npm run lint
+npm run build
+npm run preview
+```
+
+---
+
+## Minh bạch pháp lý & Đồng hành cùng XONE
+
+- **Minh bạch AI:** Âm nhạc được sản xuất với sự hỗ trợ của AI — con người lên ý tưởng, định hướng, biên tập và chịu trách nhiệm cuối cùng — thuộc sở hữu và phân phối bởi **XONE Media**.
+- **Phạm vi giấy phép:** Mọi giấy phép nhạc thương mại B2B và giao dịch trên Sàn Nhạc XONE đều là giấy phép sử dụng **KHÔNG độc quyền**, rõ phạm vi khai thác.
+- **Góp ý / Cộng tác:** Nếu bạn có ý tưởng hay về 3D, âm thanh Web Audio hoặc muốn trải nghiệm hệ thống đầy đủ, rất mong nhận được góp ý qua GitHub Issues hoặc [xone.vn/lien-he](https://xone.vn/lien-he).

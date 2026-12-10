@@ -1,5 +1,6 @@
 import {
   Camera,
+  ExternalLink,
   Gauge,
   Play,
   Share2,
@@ -8,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { XONE_ORIGIN } from '../core/safeUrl';
 import type { PerfMode } from '../core/types';
 
 interface TopBarProps {
@@ -152,6 +154,18 @@ export function TopBar({
             <Camera className="h-4 w-4 text-emerald-400" />
             <span className="hidden lg:inline">Chế độ Quay Video</span>
           </button>
+
+          {/* Direct XONE portal shortcut */}
+          <a
+            href={XONE_ORIGIN}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-[#0b1320]/88 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:border-emerald-400 hover:bg-emerald-500/15 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
+            title="Mở trang chủ chính thức XONE Media"
+          >
+            <span>xone.vn</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
 
           {/* Performance Mode selector */}
           <div
