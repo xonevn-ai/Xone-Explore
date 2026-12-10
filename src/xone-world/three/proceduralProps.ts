@@ -856,8 +856,8 @@ export function buildProceduralDiorama(
   };
   slotMountMap.hub_neon_sign = {
     container: hubVarXGate,
-    localPosition: [0, 3.52, -1.55],
-    localRotationY: 0,
+    localPosition: [-3.35, 0.18, -0.35],
+    localRotationY: 0.36,
   };
   slotMountMap.hub_vinyl_turntable = {
     container: hubVarXGate,
