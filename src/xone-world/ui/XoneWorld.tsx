@@ -1,0 +1,515 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DemoSandboxAdapter } from '../adapters/DemoSandboxAdapter';
+import type {
+  AudioBridgeState,
+  B2bIndustrySlug,
+  MusicPersonaResult,
+  PerfMode,
+  ProjectedZonePin,
+  ShareCardAspect,
+  ShowcaseAudioBridge,
+  StemId,
+  TimeOfDaySlot,
+  TourChapter,
+  XoneWorldProps,
+  ZoneId,
+} from '../core/types';
+import { ShowcaseTelemetryEvent } from '../core/types';
+import { MUSIC_PERSONAS } from '../core/identityQuiz';
+import { ZONE_MAP } from '../core/xoneCatalog';
+import { DioramaEngine } from '../three/DioramaEngine';
+import { BottomZoneDock } from './BottomZoneDock';
+import { IdentityQuizModal } from './IdentityQuizModal';
+import { NavigationPreviewModal } from './NavigationPreviewModal';
+import { RecordingModeOverlay } from './RecordingModeOverlay';
+import { ShareCardModal } from './ShareCardModal';
+import { TopBar } from './TopBar';
+import { TourProgressLeaf } from './TourProgressLeaf';
+import { ZoneDrawer } from './ZoneDrawer';
+import { AiMarketPanel } from './panels/AiMarketPanel';
+import { AudioStudioPanel } from './panels/AudioStudioPanel';
+import { B2bSpacesPanel } from './panels/B2bSpacesPanel';
+import { BenTrongDongPanel } from './panels/BenTrongDongPanel';
+import { HubPanel } from './panels/HubPanel';
+
+export function XoneWorld({
+  audioBridge: injectedAudioBridge,
+  onNavigate,
+  onTelemetry,
+  assetBaseUrl,
+  initialZone = 'hub',
+}: XoneWorldProps) {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<DioramaEngine | null>(null);
+  const ownedAdapterRef = useRef<DemoSandboxAdapter | null>(null);
+  const audioBridgeRef = useRef<ShowcaseAudioBridge | null>(null);
+
+  if (!audioBridgeRef.current) {
+    if (injectedAudioBridge) {
+      audioBridgeRef.current = injectedAudioBridge;
+    } else {
+      const demo = new DemoSandboxAdapter();
+      ownedAdapterRef.current = demo;
+      audioBridgeRef.current = demo;
+    }
+  }
+
+  const audioBridge = audioBridgeRef.current;
+
+  const [activeZone, setActiveZone] = useState<ZoneId>(initialZone);
+  const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 640 : true,
+  );
+  const [perfMode, setPerfMode] = useState<PerfMode>('auto');
+  const [isRecordingMode, setIsRecordingMode] = useState(false);
+  const [isTourRunning, setIsTourRunning] = useState(false);
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [lastPersona, setLastPersona] = useState<MusicPersonaResult>(MUSIC_PERSONAS.curator_b2b);
+  const [sharePersona, setSharePersona] = useState<MusicPersonaResult | null>(null);
+  const [navPreview, setNavPreview] = useState<{
+    path: string;
+    title: string;
+    description?: string;
+  } | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+  const [zonePins, setZonePins] = useState<ProjectedZonePin[]>([]);
+  const [audioState, setAudioState] = useState<AudioBridgeState>(() => audioBridge.getState());
+
+  const onTelemetryRef = useRef(onTelemetry);
+  onTelemetryRef.current = onTelemetry;
+
+  const emitTelemetry = useCallback(
+    (event: ShowcaseTelemetryEvent, zone?: ZoneId, code?: string) => {
+      onTelemetryRef.current?.({ event, zone, code });
+    },
+    [],
+  );
+
+  // Subscribe to Web Audio state changes
+  useEffect(() => {
+    const unsub = audioBridge.subscribe((next) => setAudioState(next));
+    return () => {
+      unsub();
+    };
+  }, [audioBridge]);
+
+  // Mount Three.js DioramaEngine once in isolated container ref
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    const engine = new DioramaEngine({
+      container,
+      audioBridge,
+      assetBaseUrl,
+      initialZone,
+      onZoneSelect: (zone) => {
+        setActiveZone(zone);
+        setDrawerOpen(true);
+        emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
+      },
+      onZoneHover: (zone) => {
+        setHoveredZone(zone);
+      },
+      onPinsProjected: (pins) => {
+        setZonePins(pins);
+      },
+      onContextLost: () => setContextLost(true),
+      onContextRestored: () => setContextLost(false),
+    });
+
+    engineRef.current = engine;
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+      ownedAdapterRef.current?.dispose();
+      ownedAdapterRef.current = null;
+    };
+  }, [audioBridge, assetBaseUrl, initialZone, emitTelemetry]);
+
+  // Keyboard shortcut: Escape exits recording mode or modals
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (navPreview) setNavPreview(null);
+        else if (sharePersona) setSharePersona(null);
+        else if (isQuizOpen) setIsQuizOpen(false);
+        else if (isRecordingMode) {
+          setIsRecordingMode(false);
+          engineRef.current?.setRecordingMode(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navPreview, sharePersona, isQuizOpen, isRecordingMode]);
+
+  const handleSelectZone = useCallback(
+    (zone: ZoneId) => {
+      setActiveZone(zone);
+      setDrawerOpen(true);
+      engineRef.current?.flyToZone(zone);
+      emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
+    },
+    [emitTelemetry],
+  );
+
+  const handleResetCamera = useCallback(() => {
+    setActiveZone('hub');
+    engineRef.current?.resetOverview();
+  }, []);
+
+  const handleToggleAudio = useCallback(async () => {
+    await audioBridge.togglePlay();
+    emitTelemetry(ShowcaseTelemetryEvent.AUDIO_TOGGLED, activeZone);
+  }, [audioBridge, activeZone, emitTelemetry]);
+
+  const handleEnsureAudioPlaying = useCallback(async () => {
+    if (!audioBridge.getState().isPlaying) {
+      await audioBridge.start();
+      emitTelemetry(ShowcaseTelemetryEvent.AUDIO_TOGGLED, activeZone);
+    }
+  }, [audioBridge, activeZone, emitTelemetry]);
+
+  const handleIndustryChange = useCallback(
+    (slug: B2bIndustrySlug) => {
+      const slot = audioBridge.getState().timeOfDay;
+      audioBridge.setMusicalContext(slug, slot);
+      engineRef.current?.setB2bMood(slug, slot);
+      emitTelemetry(ShowcaseTelemetryEvent.B2B_INDUSTRY_CHANGED, 'b2b_spaces', slug);
+    },
+    [audioBridge, emitTelemetry],
+  );
+
+  const handleTimeOfDayChange = useCallback(
+    (slot: TimeOfDaySlot) => {
+      const slug = audioBridge.getState().industrySlug;
+      audioBridge.setMusicalContext(slug, slot);
+      engineRef.current?.setB2bMood(slug, slot);
+      emitTelemetry(ShowcaseTelemetryEvent.TIME_OF_DAY_CHANGED, 'b2b_spaces', slot);
+    },
+    [audioBridge, emitTelemetry],
+  );
+
+  const handleCrowdNoiseChange = useCallback(
+    (level: number) => {
+      audioBridge.setCrowdNoiseLevel(level);
+    },
+    [audioBridge],
+  );
+
+  const handleStemMuteToggle = useCallback(
+    (stem: StemId, muted: boolean) => {
+      audioBridge.setStemMute(stem, muted);
+      emitTelemetry(ShowcaseTelemetryEvent.STEM_MIXER_CHANGED, 'audio_studio', `${stem}_mute`);
+    },
+    [audioBridge, emitTelemetry],
+  );
+
+  const handleStemSoloToggle = useCallback(
+    (stem: StemId, solo: boolean) => {
+      audioBridge.setStemSolo(stem, solo);
+      emitTelemetry(ShowcaseTelemetryEvent.STEM_MIXER_CHANGED, 'audio_studio', `${stem}_solo`);
+    },
+    [audioBridge, emitTelemetry],
+  );
+
+  const handleMasterToggle = useCallback(
+    (enabled: boolean) => {
+      audioBridge.setMastered(enabled);
+      engineRef.current?.setMasteredVisual(enabled);
+      emitTelemetry(
+        ShowcaseTelemetryEvent.MASTER_AB_TOGGLED,
+        'audio_studio',
+        enabled ? 'on' : 'off',
+      );
+    },
+    [audioBridge, emitTelemetry],
+  );
+
+  const handlePerfModeChange = useCallback(
+    (mode: PerfMode) => {
+      setPerfMode(mode);
+      engineRef.current?.setPerfMode(mode);
+      emitTelemetry(ShowcaseTelemetryEvent.PERF_MODE_CHANGED, activeZone, mode);
+    },
+    [activeZone, emitTelemetry],
+  );
+
+  const handleToggleRecordingMode = useCallback(() => {
+    setIsRecordingMode((prev) => {
+      const next = !prev;
+      engineRef.current?.setRecordingMode(next);
+      emitTelemetry(
+        ShowcaseTelemetryEvent.RECORDING_MODE_TOGGLED,
+        activeZone,
+        next ? 'on' : 'off',
+      );
+      return next;
+    });
+  }, [activeZone, emitTelemetry]);
+
+  const handleToggleTour = useCallback(async () => {
+    if (isTourRunning) {
+      setIsTourRunning(false);
+      emitTelemetry(ShowcaseTelemetryEvent.AUTO_TOUR_STOPPED, activeZone);
+      return;
+    }
+    if (!audioBridge.getState().isPlaying) {
+      await audioBridge.start();
+    }
+    setIsTourRunning(true);
+    emitTelemetry(ShowcaseTelemetryEvent.AUTO_TOUR_STARTED, 'hub');
+  }, [isTourRunning, audioBridge, activeZone, emitTelemetry]);
+
+  const handleTourChapterChange = useCallback(
+    (chapter: TourChapter) => {
+      setActiveZone(chapter.zone);
+      engineRef.current?.flyToZone(chapter.zone);
+
+      if (chapter.b2bIndustry && chapter.timeOfDay) {
+        audioBridge.setMusicalContext(chapter.b2bIndustry, chapter.timeOfDay);
+        engineRef.current?.setB2bMood(chapter.b2bIndustry, chapter.timeOfDay);
+      }
+      if (typeof chapter.masterEnabled === 'boolean') {
+        audioBridge.setMastered(chapter.masterEnabled);
+        engineRef.current?.setMasteredVisual(chapter.masterEnabled);
+      }
+    },
+    [audioBridge],
+  );
+
+  const handleTourComplete = useCallback(() => {
+    setIsTourRunning(false);
+    setActiveZone('hub');
+    engineRef.current?.flyToZone('hub');
+  }, []);
+
+  const handleNavigateRequest = useCallback(
+    (path: string, title: string, description?: string) => {
+      emitTelemetry(ShowcaseTelemetryEvent.ROUTE_PREVIEW_OPENED, activeZone, path);
+      if (onNavigate) {
+        onNavigate(path);
+        return;
+      }
+      setNavPreview({ path, title, description });
+    },
+    [onNavigate, activeZone, emitTelemetry],
+  );
+
+  const handleQuizComplete = useCallback(
+    (persona: MusicPersonaResult) => {
+      setLastPersona(persona);
+      emitTelemetry(ShowcaseTelemetryEvent.QUIZ_COMPLETED, activeZone, persona.id);
+    },
+    [activeZone, emitTelemetry],
+  );
+
+  const handleShareExported = useCallback(
+    (aspect: ShareCardAspect) => {
+      emitTelemetry(ShowcaseTelemetryEvent.SHARE_CARD_EXPORTED, activeZone, aspect);
+    },
+    [activeZone, emitTelemetry],
+  );
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#070d16] select-none">
+      {/* Dedicated isolated WebGL canvas container */}
+      <div
+        ref={canvasMountRef}
+        className="absolute inset-0 h-full w-full"
+        aria-label="Mô hình tương tác 3D XONE World"
+      />
+
+      {/* Graceful fallback if WebGL context is lost */}
+      {contextLost && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070d16]/95 p-6 text-center">
+          <div className="max-w-sm rounded-2xl border border-emerald-500/30 bg-[#0b1320] p-5">
+            <h2 className="text-sm font-bold text-white">
+              Đang khôi phục bối cảnh đồ họa 3D
+            </h2>
+            <p className="mt-2 text-xs text-slate-300">
+              Trình duyệt vừa tạm ngắt WebGL để tiết kiệm tài nguyên. Khung cảnh đảo XONE sẽ tự khôi
+              phục sau giây lát.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Minimal 3D-projected clickable zone pins over the diorama */}
+      {!isRecordingMode && !contextLost && (
+        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          {zonePins.map((pin) => {
+            if (!pin.visible) return null;
+            const meta = ZONE_MAP[pin.id];
+            const isSelected = activeZone === pin.id;
+            const isHovered = hoveredZone === pin.id;
+            const isHeritage = pin.id === 'ben_trong_dong';
+            return (
+              <button
+                key={pin.id}
+                type="button"
+                onClick={() => handleSelectZone(pin.id)}
+                style={{
+                  transform: `translate3d(${Math.round(pin.x)}px, ${Math.round(pin.y)}px, 0) translate(-50%, -100%)`,
+                }}
+                className={`pointer-events-auto absolute left-0 top-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold shadow-lg transition-colors whitespace-nowrap ${
+                  isSelected
+                    ? isHeritage
+                      ? 'border-amber-300/80 bg-[#0b1320]/95 text-amber-200'
+                      : 'border-emerald-400/80 bg-[#0b1320]/95 text-emerald-200'
+                    : isHovered
+                      ? 'border-emerald-400/60 bg-[#0b1320]/92 text-white'
+                      : 'border-slate-700/75 bg-[#0b1320]/75 text-slate-200 hover:border-emerald-400/50 hover:text-white'
+                }`}
+              >
+                {meta.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Standard interactive HUD vs Clean Video Recording Mode */}
+      {isRecordingMode ? (
+        <RecordingModeOverlay
+          isTourRunning={isTourRunning}
+          onExitRecordingMode={handleToggleRecordingMode}
+          onToggleTour={handleToggleTour}
+        />
+      ) : (
+        <>
+          <TopBar
+            isPlaying={audioState.isPlaying}
+            isTourRunning={isTourRunning}
+            perfMode={perfMode}
+            currentBpm={audioState.currentBpm}
+            onToggleAudio={handleToggleAudio}
+            onToggleTour={handleToggleTour}
+            onToggleRecordingMode={handleToggleRecordingMode}
+            onOpenQuiz={() => setIsQuizOpen(true)}
+            onOpenShareCard={() => setSharePersona(lastPersona)}
+            onPerfModeChange={handlePerfModeChange}
+            onResetCamera={handleResetCamera}
+          />
+
+          {/* Compact left-bottom orbit hint on desktop (keeps center >= 65% unobstructed) */}
+          <div className="pointer-events-none fixed bottom-20 left-4 z-10 hidden lg:block">
+            <div className="rounded-lg border border-slate-800/80 bg-[#0b1320]/75 px-3 py-1.5 text-[11px] text-slate-400">
+              Kéo chuột xoay đảo · Cuộn thu phóng · Nhấp phân khu để khám phá
+            </div>
+          </div>
+
+          <ZoneDrawer
+            activeZone={activeZone}
+            isOpen={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+          >
+            {activeZone === 'hub' && (
+              <HubPanel
+                onSelectZone={handleSelectZone}
+                onStartTour={handleToggleTour}
+                onOpenQuiz={() => setIsQuizOpen(true)}
+              />
+            )}
+
+            {activeZone === 'b2b_spaces' && (
+              <B2bSpacesPanel
+                industrySlug={audioState.industrySlug}
+                timeOfDay={audioState.timeOfDay}
+                crowdNoiseLevel={audioState.crowdNoiseLevel}
+                currentBpm={audioState.currentBpm}
+                isPlaying={audioState.isPlaying}
+                onIndustryChange={handleIndustryChange}
+                onTimeOfDayChange={handleTimeOfDayChange}
+                onCrowdNoiseChange={handleCrowdNoiseChange}
+                onEnsureAudioPlaying={handleEnsureAudioPlaying}
+                onNavigateRequest={handleNavigateRequest}
+                onSoundPlanExported={() =>
+                  emitTelemetry(
+                    ShowcaseTelemetryEvent.SOUND_PLAN_EXPORTED,
+                    'b2b_spaces',
+                    audioState.industrySlug,
+                  )
+                }
+              />
+            )}
+
+            {activeZone === 'audio_studio' && (
+              <AudioStudioPanel
+                isPlaying={audioState.isPlaying}
+                isMastered={audioState.isMastered}
+                estimatedLufs={audioState.estimatedLufs}
+                stems={audioState.stems}
+                onEnsureAudioPlaying={handleEnsureAudioPlaying}
+                onStemMuteToggle={handleStemMuteToggle}
+                onStemSoloToggle={handleStemSoloToggle}
+                onMasterToggle={handleMasterToggle}
+                onNavigateRequest={handleNavigateRequest}
+              />
+            )}
+
+            {activeZone === 'ai_market' && (
+              <AiMarketPanel
+                onCriticSimulated={() =>
+                  emitTelemetry(ShowcaseTelemetryEvent.AI_CRITIC_SIMULATED, 'ai_market')
+                }
+                onNavigateRequest={handleNavigateRequest}
+              />
+            )}
+
+            {activeZone === 'ben_trong_dong' && (
+              <BenTrongDongPanel onNavigateRequest={handleNavigateRequest} />
+            )}
+          </ZoneDrawer>
+
+          <BottomZoneDock
+            activeZone={activeZone}
+            drawerOpen={drawerOpen}
+            onSelectZone={handleSelectZone}
+            onToggleDrawer={() => setDrawerOpen((prev) => !prev)}
+          />
+        </>
+      )}
+
+      {/* Isolated 60s Auto-Tour progress & cinematic subtitles leaf */}
+      <TourProgressLeaf
+        isRunning={isTourRunning}
+        isRecordingMode={isRecordingMode}
+        onChapterChange={handleTourChapterChange}
+        onComplete={handleTourComplete}
+        onStop={() => {
+          setIsTourRunning(false);
+          emitTelemetry(ShowcaseTelemetryEvent.AUTO_TOUR_STOPPED, activeZone);
+        }}
+      />
+
+      {/* 30s Identity Quiz Modal */}
+      <IdentityQuizModal
+        isOpen={isQuizOpen}
+        onClose={() => setIsQuizOpen(false)}
+        onComplete={handleQuizComplete}
+        onOpenShareCard={(persona) => {
+          setIsQuizOpen(false);
+          setSharePersona(persona);
+        }}
+        onNavigateRequest={handleNavigateRequest}
+      />
+
+      {/* High-DPI Canvas Share Card Modal (1:1 & 9:16 PNG export) */}
+      <ShareCardModal
+        persona={sharePersona}
+        onClose={() => setSharePersona(null)}
+        onExported={handleShareExported}
+      />
+
+      {/* Sandbox-safe destination link preview modal */}
+      <NavigationPreviewModal
+        target={navPreview}
+        onClose={() => setNavPreview(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --xone-bg: #070d16;
+    --xone-surface: rgba(11, 19, 32, 0.86);
+    --xone-surface-soft: rgba(11, 19, 32, 0.78);
+    --xone-border: rgba(16, 185, 129, 0.24);
+    --xone-emerald: #10b981;
+    --xone-gold: #facc15;
+    --xone-crimson: #ef4444;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #070d16;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    color: #f1f5f9;
+    overflow: hidden;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle obsidian scrollbar for compact zone drawers */
+.xone-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.xone-scroll::-webkit-scrollbar-track {
+  background: rgba(7, 13, 22, 0.35);
+}
+
+.xone-scroll::-webkit-scrollbar-thumb {
+  background: rgba(16, 185, 129, 0.32);
+  border-radius: 9999px;
+}
+
+.xone-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 185, 129, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
