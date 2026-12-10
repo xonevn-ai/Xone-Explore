@@ -49,7 +49,7 @@ export const ASSET_SLOT_MANIFEST: AssetSlotEntry[] = [
   // Hub slots (each variant mounts inside its own variant Group so zero overlap occurs)
   { slotId: 'hub_podium', glbFile: 'models/xone-podium.glb', parentZone: 'hub', targetHeight: 0.62, position: [0, 0, 0], rotationY: 0, behavior: 'static' },
   { slotId: 'hub_x_gate', glbFile: 'models/xone-x-gate.glb', parentZone: 'hub', targetHeight: 3.05, position: [0, 0.48, -1.55], rotationY: 0, behavior: 'audio-reactive' },
-  { slotId: 'hub_neon_sign', glbFile: 'models/xone-neon-sign.glb', parentZone: 'hub', targetHeight: 1.05, position: [0, 3.52, -1.55], rotationY: 0, behavior: 'audio-reactive' },
+  { slotId: 'hub_neon_sign', glbFile: 'models/xone-neon-sign.glb', parentZone: 'hub', targetHeight: 2.05, position: [-3.35, 0.18, -0.35], rotationY: 0.36, behavior: 'audio-reactive' },
   { slotId: 'hub_music_neon', glbFile: 'models/xone-music-neon.glb', parentZone: 'hub', targetHeight: 2.2, position: [0, 0.64, -0.2], rotationY: 0, behavior: 'audio-reactive' },
   { slotId: 'hub_logo_drone', glbFile: 'models/xone-logo-drone.glb', parentZone: 'hub', targetHeight: 1.05, position: [1.65, 2.9, 0.95], rotationY: 0.4, behavior: 'slow-spin' },
   { slotId: 'hub_vinyl_turntable', glbFile: 'models/vinyl-turntable.glb', parentZone: 'hub', targetHeight: 0.92, position: [0, 0.62, 0.92], rotationY: 0.15, behavior: 'slow-spin' },
