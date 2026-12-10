@@ -62,8 +62,8 @@ interface CameraPreset {
  */
 const ZONE_CAMERA_PRESETS: Record<ZoneId, CameraPreset> = {
   hub: {
-    position: new THREE.Vector3(0.4, 11.4, 19.6),
-    target: new THREE.Vector3(0, 1.5, 0),
+    position: new THREE.Vector3(0.4, 7.8, 20.6),
+    target: new THREE.Vector3(0, 1.85, 0),
   },
   b2b_spaces: {
     position: new THREE.Vector3(-1.2, 4.9, 2.2),
