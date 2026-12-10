@@ -258,7 +258,207 @@ function createStageBeamsGroup(): {
 }
 
 /**
- * Manages the 360° Sky Dome, dynamic PMREM IBL Environment Reflections,
+ * Builds a dedicated HDR-range procedural IBL Studio Scene for PMREMGenerator.
+ * Unlike LDR 2D CanvasTexture (capped at RGB 1.0), meshes with toneMapped=false
+ * and multiplied color luminance (> 1.0) bake genuine HDR specular lobes into
+ * the HalfFloat PMREM cubemap — producing crisp sun/moon glints, horizon bands,
+ * and upward emerald-gold bay bounce reflections across metallic bronze & water.
+ */
+function buildProceduralIblRenderTarget(
+  pmrem: THREE.PMREMGenerator,
+  presetId: SkyPresetId,
+  spaceTheme: SpaceThemeId,
+  skyTex: THREE.Texture,
+): THREE.WebGLRenderTarget {
+  const preset = SKY_PRESET_MAP[presetId] ?? SKY_PRESET_MAP.dong_son_sunset;
+  const isHeritageBay = spaceTheme === 'heritage_bay';
+  const iblScene = new THREE.Scene();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+
+  // 1. Base equirectangular sky dome carrying the full sky gradient
+  const domeGeo = trackGeo(new THREE.SphereGeometry(42, 32, 20));
+  const domeBaseColor = new THREE.Color('#ffffff').multiplyScalar(isHeritageBay ? 1.24 : 1.08);
+  const domeMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: skyTex,
+      color: domeBaseColor,
+      side: THREE.BackSide,
+      toneMapped: false,
+    }),
+  );
+  iblScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+  // 2. Primary HDR Sun / Moon specular disc & corona aligned to preset.sunDirection
+  const sunDir = new THREE.Vector3(
+    preset.sunDirection[0],
+    preset.sunDirection[1],
+    preset.sunDirection[2],
+  ).normalize();
+
+  const sunCoreColor = new THREE.Color(preset.sunHex).multiplyScalar(isHeritageBay ? 7.6 : 5.2);
+  const sunCore = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(3.4, 24)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: sunCoreColor,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    ),
+  );
+  sunCore.position.copy(sunDir).multiplyScalar(31);
+  sunCore.lookAt(0, 0, 0);
+  iblScene.add(sunCore);
+
+  const sunCoronaColor = new THREE.Color(preset.horizonHex).multiplyScalar(
+    isHeritageBay ? 2.9 : 2.1,
+  );
+  const sunCorona = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(3.1, 8.6, 28)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: sunCoronaColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        toneMapped: false,
+      }),
+    ),
+  );
+  sunCorona.position.copy(sunDir).multiplyScalar(32);
+  sunCorona.lookAt(0, 0, 0);
+  iblScene.add(sunCorona);
+
+  // 3. Horizon atmospheric scattering band (elongated softbox around equator)
+  const horizonBandColor = new THREE.Color(preset.horizonHex).multiplyScalar(
+    isHeritageBay ? 2.15 : 1.55,
+  );
+  const horizonBand = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(36, 36, 5.2, 36, 1, true)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: horizonBandColor,
+        side: THREE.BackSide,
+        transparent: true,
+        opacity: isHeritageBay ? 0.56 : 0.38,
+        toneMapped: false,
+      }),
+    ),
+  );
+  horizonBand.position.y = 1.6;
+  iblScene.add(horizonBand);
+
+  // 4. Cool opposite-sky zenith fill panel for balanced warm/cool metallic rim contrast
+  const oppositeDir = new THREE.Vector3(-sunDir.x, Math.max(0.45, sunDir.y * 0.8), -sunDir.z).normalize();
+  const fillPanel = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(24, 10)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(preset.rimHex).multiplyScalar(isHeritageBay ? 2.2 : 1.65),
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.52,
+        toneMapped: false,
+      }),
+    ),
+  );
+  fillPanel.position.copy(oppositeDir).multiplyScalar(30);
+  fillPanel.lookAt(0, 0, 0);
+  iblScene.add(fillPanel);
+
+  // 5. Heritage Bay upward water-caustic & golden Dong Son cove bounce strip (lower hemisphere IBL)
+  const bayBounceColor = new THREE.Color(preset.waterShallowHex).multiplyScalar(
+    isHeritageBay ? 1.85 : 1.05,
+  );
+  const bayBounceRing = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(8, 28, 32)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: bayBounceColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: isHeritageBay ? 0.65 : 0.35,
+        toneMapped: false,
+      }),
+    ),
+  );
+  bayBounceRing.rotation.x = -Math.PI / 2;
+  bayBounceRing.position.y = -11;
+  iblScene.add(bayBounceRing);
+
+  if (isHeritageBay) {
+    const coveWarmBounce = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(9.5, 24)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(preset.waterFresnelHex).multiplyScalar(2.15),
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.6,
+          toneMapped: false,
+        }),
+      ),
+    );
+    coveWarmBounce.position.set(12, -8, 12);
+    coveWarmBounce.lookAt(0, 0, 0);
+    iblScene.add(coveWarmBounce);
+  }
+
+  // 6. Nighttime HDR aurora ribbons or floating sky-lantern zenith lobes
+  if (preset.showAurora) {
+    const auroraStrip = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(36, 6.5)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#34d399').multiplyScalar(3.4),
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.72,
+          toneMapped: false,
+        }),
+      ),
+    );
+    auroraStrip.position.set(0, 22, -16);
+    auroraStrip.lookAt(0, 0, 0);
+    iblScene.add(auroraStrip);
+  }
+
+  if (preset.showSkyLanterns) {
+    const lanternCanopy = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(14, 24)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#fbbf24').multiplyScalar(2.85),
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.62,
+          toneMapped: false,
+        }),
+      ),
+    );
+    lanternCanopy.position.set(4, 24, 6);
+    lanternCanopy.lookAt(0, 0, 0);
+    iblScene.add(lanternCanopy);
+  }
+
+  const envRT = pmrem.fromScene(iblScene, 0.03);
+  for (let i = 0; i < disposables.length; i += 1) {
+    disposables[i].dispose();
+  }
+  return envRT;
+}
+
+/**
+ * Manages the 360° Sky Dome, dynamic HDR PMREM IBL Environment Reflections,
  * Infinite Animated Reflective Water Plane, Distant Karst Mountains,
  * and Lightweight Volumetric Stage Beams.
  */
@@ -277,6 +477,7 @@ export class SkyWaterSystem {
   private waterNormalA: THREE.CanvasTexture;
   private waterNormalB: THREE.CanvasTexture;
   private waterBounceLight: THREE.PointLight;
+  private bayCausticLight: THREE.PointLight;
   private waterUniforms = {
     uWaterTime: { value: 0 },
     uWindDir: { value: new THREE.Vector2(Math.sin(Math.PI / 4), -Math.cos(Math.PI / 4)) },
@@ -284,6 +485,8 @@ export class SkyWaterSystem {
     uWaveAmplitude: { value: 1.0 },
     uSunDir: { value: new THREE.Vector3(-24, 11, -18).normalize() },
     uSunColor: { value: new THREE.Color('#ffbe6b') },
+    uSkyZenithColor: { value: new THREE.Color('#0d1026') },
+    uSkyHorizonColor: { value: new THREE.Color('#e07a3b') },
     uShallowColor: { value: new THREE.Color('#155e63') },
     uFresnelColor: { value: new THREE.Color('#f6a861') },
     uHeritageBoost: { value: 1.0 },
@@ -296,6 +499,7 @@ export class SkyWaterSystem {
 
   private currentSkyTexture: THREE.Texture | null = null;
   private currentEnvRT: THREE.WebGLRenderTarget | null = null;
+  private hasExternalSkyTexture = false;
   private skyLoadNonce = 0;
 
   private activeSpaceTheme: SpaceThemeId = 'heritage_bay';
@@ -330,19 +534,19 @@ export class SkyWaterSystem {
 
     this.waterMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color('#0c2738'),
-      roughness: 0.055,
-      metalness: 0.62,
+      roughness: 0.052,
+      metalness: 0.66,
       ior: 1.333,
       reflectivity: 1.0,
       specularIntensity: 1.0,
       specularColor: new THREE.Color('#fff5db'),
       clearcoat: isSoftwareGl ? 0 : 1.0,
-      clearcoatRoughness: 0.035,
+      clearcoatRoughness: 0.03,
       clearcoatNormalMap: isSoftwareGl ? null : this.waterNormalB,
       clearcoatNormalScale: new THREE.Vector2(0.28, 0.28),
       normalMap: this.waterNormalA,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      envMapIntensity: 2.35,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      envMapIntensity: 2.55,
     });
 
     const waterUniforms = this.waterUniforms;
@@ -353,6 +557,8 @@ export class SkyWaterSystem {
       shader.uniforms.uWaveAmplitude = waterUniforms.uWaveAmplitude;
       shader.uniforms.uSunDir = waterUniforms.uSunDir;
       shader.uniforms.uSunColor = waterUniforms.uSunColor;
+      shader.uniforms.uSkyZenithColor = waterUniforms.uSkyZenithColor;
+      shader.uniforms.uSkyHorizonColor = waterUniforms.uSkyHorizonColor;
       shader.uniforms.uShallowColor = waterUniforms.uShallowColor;
       shader.uniforms.uFresnelColor = waterUniforms.uFresnelColor;
       shader.uniforms.uHeritageBoost = waterUniforms.uHeritageBoost;
@@ -362,27 +568,33 @@ export class SkyWaterSystem {
         uniform vec2 uWindDir;
         uniform float uWaveAmplitude;
         uniform float uHeritageBoost;
-        varying vec3 vWaterWorldPos;\n` +
+        varying vec3 vWaterWorldPos;
+        varying float vWaveCrest;\n` +
         shader.vertexShader
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
+            float localWaveCrest = 0.0;
             {
               vec2 wPosXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
               float radialR = length(wPosXZ);
-              float bayMask = smoothstep(8.2, 13.5, radialR) * smoothstep(106.0, 48.0, radialR);
+              float bayMask = smoothstep(8.2, 12.6, radialR) * smoothstep(108.0, 50.0, radialR);
               vec2 wDir = normalize(uWindDir + vec2(0.0001, 0.0));
               vec2 wCross = vec2(-wDir.y * 0.68 + wDir.x * 0.73, wDir.x * 0.68 + wDir.y * 0.73);
-              float swellA = sin(dot(wPosXZ, wDir) * 0.42 - uWaterTime * 1.85);
-              float swellB = cos(dot(wPosXZ, wCross) * 0.58 - uWaterTime * 2.25);
-              float swellHeight = (swellA * 0.62 + swellB * 0.38) * 0.16 * uWaveAmplitude * bayMask * (0.55 + 0.45 * uHeritageBoost);
+              float swellA = sin(dot(wPosXZ, wDir) * 0.44 - uWaterTime * 1.9);
+              float swellB = cos(dot(wPosXZ, wCross) * 0.62 - uWaterTime * 2.35);
+              float radialTide = sin(radialR * 0.38 - uWaterTime * 1.35) * 0.35;
+              float combined = swellA * 0.56 + swellB * 0.30 + radialTide * 0.14;
+              float swellHeight = combined * 0.19 * uWaveAmplitude * bayMask * (0.55 + 0.45 * uHeritageBoost);
               transformed.y += swellHeight;
+              localWaveCrest = clamp(combined * 0.5 + 0.5, 0.0, 1.0) * bayMask;
             }`,
           )
           .replace(
             '#include <worldpos_vertex>',
             `#include <worldpos_vertex>
-            vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+            vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            vWaveCrest = localWaveCrest;`,
           );
 
       shader.fragmentShader =
@@ -392,10 +604,13 @@ export class SkyWaterSystem {
         uniform float uWaveAmplitude;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
+        uniform vec3 uSkyZenithColor;
+        uniform vec3 uSkyHorizonColor;
         uniform vec3 uShallowColor;
         uniform vec3 uFresnelColor;
         uniform float uHeritageBoost;
-        varying vec3 vWaterWorldPos;\n` +
+        varying vec3 vWaterWorldPos;
+        varying float vWaveCrest;\n` +
         shader.fragmentShader.replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -403,61 +618,76 @@ export class SkyWaterSystem {
             vec3 wViewDir = normalize(cameraPosition - vWaterWorldPos);
             vec2 wp = vWaterWorldPos.xz;
             float wTime = uWaterTime;
-            float ampFactor = 0.32 + 0.68 * uWaveAmplitude;
+            float ampFactor = 0.24 + 0.76 * uWaveAmplitude;
+            float calmClarity = clamp(1.18 - uWaveAmplitude * 0.32, 0.45, 1.15);
 
-            // Dual directional wave interference aligned to wind direction, wave speed & amplitude
+            // 3-octave directional wave normals synchronized with wind vector, speed & amplitude
             vec2 dA = normalize(uWindDir + vec2(0.0001, 0.0));
             vec2 dB = vec2(-dA.y * 0.65 + dA.x * 0.76, dA.x * 0.65 + dA.y * 0.76);
-            float w1 = sin(dot(wp, dA) * 0.72 - wTime * 2.1 + cos(dot(wp, dB) * 0.42 + wTime * 1.1));
-            float w2 = cos(dot(wp, dB) * 1.08 - wTime * 2.65 + sin(dot(wp, dA) * 0.65 - wTime * 0.9));
-            float w3 = sin(dot(wp, dA * 1.65 - dB * 0.9) * 1.45 - wTime * 3.4);
+            float w1 = sin(dot(wp, dA) * 0.74 - wTime * 2.15 + cos(dot(wp, dB) * 0.44 + wTime * 1.15));
+            float w2 = cos(dot(wp, dB) * 1.12 - wTime * 2.75 + sin(dot(wp, dA) * 0.68 - wTime * 0.95));
+            float w3 = sin(dot(wp, dA * 1.72 - dB * 0.92) * 1.55 - wTime * 3.55);
 
             vec3 waveN = normalize(vec3(
-              ((w1 * 0.15 + w3 * 0.095) * dA.x + w2 * 0.125 * dB.x) * ampFactor,
+              ((w1 * 0.16 + w3 * 0.105) * dA.x + w2 * 0.13 * dB.x) * ampFactor,
               1.0,
-              ((w1 * 0.15 + w3 * 0.095) * dA.y + w2 * 0.125 * dB.y) * ampFactor
+              ((w1 * 0.16 + w3 * 0.105) * dA.y + w2 * 0.13 * dB.y) * ampFactor
             ));
 
-            // Grazing-angle sky Fresnel & mirror reflection sheen
+            // Physically-motivated Schlick Fresnel & sky dome horizon reflection gradient
             float ndotv = clamp(dot(waveN, wViewDir), 0.0, 1.0);
-            float fresnel = pow(1.0 - ndotv, 3.0);
-            float mirrorSheen = pow(1.0 - ndotv, 5.2);
+            float schlick = 0.02 + 0.98 * pow(1.0 - ndotv, 4.6);
+            float grazingSheen = pow(1.0 - ndotv, 2.6);
+            vec3 reflDir = reflect(-wViewDir, waveN);
+            float reflHorizonBand = pow(1.0 - clamp(reflDir.y, 0.0, 1.0), 2.35);
+            vec3 reflectedSky = mix(uSkyZenithColor, uSkyHorizonColor, reflHorizonBand);
 
-            // Crisp sun/moon specular glitter dancing over Heritage Bay ripples
+            // Anisotropic sun/moon glitter column stretching across Heritage Bay swells
             vec3 sunL = normalize(uSunDir);
             vec3 halfVec = normalize(sunL + wViewDir);
-            float specBroad = pow(max(dot(waveN, halfVec), 0.0), 42.0);
-            float specSparkle = pow(max(dot(waveN, halfVec), 0.0), 210.0);
-            float glitterMask = smoothstep(0.28, 0.9, (w1 * 0.5 + 0.5) * (w3 * 0.5 + 0.5) + 0.25 * ampFactor);
+            float broadExp = mix(58.0, 26.0, clamp(uWaveAmplitude * 0.5, 0.0, 1.0));
+            float specBroad = pow(max(dot(waveN, halfVec), 0.0), broadExp);
+            float specSparkle = pow(max(dot(waveN, halfVec), 0.0), 235.0);
+            float glitterMask = smoothstep(0.24, 0.92, (w1 * 0.5 + 0.5) * (w3 * 0.5 + 0.5) + 0.22 * ampFactor);
+            float sunPathAlign = pow(max(dot(normalize(vec3(reflDir.x, max(reflDir.y, 0.02), reflDir.z)), sunL), 0.0), mix(18.0, 7.5, clamp(uWaveAmplitude * 0.45, 0.0, 1.0)));
 
-            // Coastal emerald shallows & sunlit caustic veins encircling the island
+            // Coastal emerald shallows, sunlit caustics & gentle rhythmic shoreline foam lap
             float radialDist = length(wp);
-            float shoreBand = smoothstep(28.0, 9.5, radialDist) * smoothstep(6.2, 10.2, radialDist);
+            float shoreBand = smoothstep(30.0, 9.4, radialDist) * smoothstep(6.2, 10.0, radialDist);
+            float shoreLapWave = 0.5 + 0.5 * sin(radialDist * 2.1 - wTime * 2.4 + w2 * 1.6);
+            float shoreFoam = smoothstep(11.4, 8.7, radialDist) * smoothstep(7.6, 8.9, radialDist) * shoreLapWave * (0.28 + 0.45 * ampFactor);
             float caustic = pow(
               clamp(
-                0.5 + 0.5 * sin(dot(wp, dA) * 1.35 - wTime * 1.9) * cos(dot(wp, dB) * 1.45 + wTime * 1.5),
+                0.5 + 0.5 * sin(dot(wp, dA) * 1.4 - wTime * 1.95) * cos(dot(wp, dB) * 1.5 + wTime * 1.55),
                 0.0,
                 1.0
               ),
-              2.2
+              2.1
             );
 
-            // Warm golden shimmer from Bến Trống Đồng cove & pier lights
+            // Warm golden reflection streak from Bến Trống Đồng cove & pier lanterns
             float coveDist = length(wp - vec2(6.2, 5.8));
-            float coveGlow = smoothstep(14.5, 2.2, coveDist) * (0.65 + 0.35 * sin(wTime * 2.2 + w2 * 2.0));
+            float coveGlow = smoothstep(16.0, 2.0, coveDist) * (0.68 + 0.32 * sin(wTime * 2.3 + w2 * 2.2));
+            float crestSubsurface = vWaveCrest * (0.12 + 0.22 * uWaveAmplitude) * uHeritageBoost;
 
             float hBoost = uHeritageBoost;
             vec3 bayGlow = vec3(0.0);
-            bayGlow += uFresnelColor * (fresnel * (0.18 + 0.38 * hBoost) + mirrorSheen * 0.28 * hBoost);
-            bayGlow += uSunColor * (specBroad * (0.3 + 0.45 * hBoost) + specSparkle * glitterMask * (0.95 + 1.25 * hBoost));
-            bayGlow += uShallowColor * shoreBand * (0.14 + caustic * 0.34 * ampFactor) * (0.35 + 0.9 * hBoost);
-            bayGlow += vec3(1.0, 0.78, 0.32) * coveGlow * 0.28 * hBoost;
+            bayGlow += reflectedSky * (schlick * (0.34 + 0.52 * hBoost) * calmClarity);
+            bayGlow += uFresnelColor * (grazingSheen * (0.14 + 0.26 * hBoost));
+            bayGlow += uSunColor * (
+              specBroad * (0.28 + 0.44 * hBoost) +
+              sunPathAlign * (0.22 + 0.36 * hBoost) * calmClarity +
+              specSparkle * glitterMask * (1.05 + 1.45 * hBoost)
+            );
+            bayGlow += uShallowColor * (shoreBand * (0.14 + caustic * 0.38 * ampFactor) + crestSubsurface) * (0.35 + 0.95 * hBoost);
+            bayGlow += mix(uShallowColor, vec3(0.88, 0.97, 0.96), 0.55) * shoreFoam * 0.34 * hBoost;
+            bayGlow += vec3(1.0, 0.78, 0.34) * coveGlow * 0.34 * hBoost;
 
             totalEmissiveRadiance += bayGlow;
           }`,
         );
     };
-    this.waterMat.customProgramCacheKey = () => 'xone_heritage_bay_water_v3';
+    this.waterMat.customProgramCacheKey = () => 'xone_heritage_bay_water_v4';
 
     const waterGeo = new THREE.RingGeometry(0.1, 112, 72, 36);
     waterGeo.rotateX(-Math.PI / 2);
@@ -468,10 +698,14 @@ export class SkyWaterSystem {
     this.waterMesh.layers.enable(2);
     this.group.add(this.waterMesh);
 
-    // Subtle upward water-reflection bounce light illuminating Heritage cliffs & wooden pier
-    this.waterBounceLight = new THREE.PointLight('#f6a861', 2.2, 34, 1.6);
-    this.waterBounceLight.position.set(5.2, 0.85, 6.2);
+    // Dual upward water-reflection bounce lights illuminating Heritage cliffs, pier & lagoon rim
+    this.waterBounceLight = new THREE.PointLight('#f6a861', 2.5, 36, 1.55);
+    this.waterBounceLight.position.set(5.4, 0.9, 6.2);
     this.group.add(this.waterBounceLight);
+
+    this.bayCausticLight = new THREE.PointLight('#2dd4bf', 1.6, 30, 1.65);
+    this.bayCausticLight.position.set(-6.8, 0.75, 5.4);
+    this.group.add(this.bayCausticLight);
 
     // Distant Karst Limestone Mountains (Vịnh Di Sản horizon)
     this.karstProceduralGroup = createKarstMountainsGroup();
@@ -486,12 +720,15 @@ export class SkyWaterSystem {
     this.applySpaceTheme('heritage_bay');
   }
 
-  private setEnvironmentFromEquirect(tex: THREE.Texture): void {
+  private setEnvironmentFromEquirect(tex: THREE.Texture, isExternalFile: boolean): void {
     if (this.disposed) {
       tex.dispose();
       return;
     }
-    const nextEnv = this.pmrem.fromEquirectangular(tex);
+    this.hasExternalSkyTexture = isExternalFile;
+    const nextEnv = isExternalFile
+      ? this.pmrem.fromEquirectangular(tex)
+      : buildProceduralIblRenderTarget(this.pmrem, this.activeSkyPreset, this.activeSpaceTheme, tex);
     this.scene.background = tex;
     this.scene.environment = nextEnv.texture;
 
@@ -501,14 +738,27 @@ export class SkyWaterSystem {
     this.currentEnvRT = nextEnv;
   }
 
+  private rebuildProceduralIblForTheme(): void {
+    if (this.disposed || this.hasExternalSkyTexture || !this.currentSkyTexture) return;
+    const nextEnv = buildProceduralIblRenderTarget(
+      this.pmrem,
+      this.activeSkyPreset,
+      this.activeSpaceTheme,
+      this.currentSkyTexture,
+    );
+    this.scene.environment = nextEnv.texture;
+    this.currentEnvRT?.dispose();
+    this.currentEnvRT = nextEnv;
+  }
+
   public applySkyPreset(presetId: SkyPresetId): void {
     this.activeSkyPreset = presetId;
     const preset = SKY_PRESET_MAP[presetId] ?? SKY_PRESET_MAP.dong_son_sunset;
     const nonce = ++this.skyLoadNonce;
 
-    // Immediate procedural 360° equirectangular sky & IBL reflection
+    // Immediate procedural 360° equirectangular sky & HDR-range PMREM IBL reflection
     const procTex = createProceduralEquirectSky(presetId);
-    this.setEnvironmentFromEquirect(procTex);
+    this.setEnvironmentFromEquirect(procTex, false);
 
     // Update water hue & shader reflection colors to match sky
     this.refreshWaterLook(presetId);
@@ -520,14 +770,18 @@ export class SkyWaterSystem {
           loadedTex?.dispose();
           return;
         }
-        this.setEnvironmentFromEquirect(loadedTex);
+        this.setEnvironmentFromEquirect(loadedTex, true);
       });
     }
   }
 
   public applySpaceTheme(theme: SpaceThemeId, currentSkyId?: SkyPresetId): void {
+    const themeChanged = this.activeSpaceTheme !== theme;
     this.activeSpaceTheme = theme;
     this.karstGroup.visible = theme === 'heritage_bay' || theme === 'tropical_garden';
+    if (themeChanged) {
+      this.rebuildProceduralIblForTheme();
+    }
     this.refreshWaterLook(currentSkyId ?? this.activeSkyPreset);
     this.updateBeamVisibility();
   }
@@ -539,48 +793,56 @@ export class SkyWaterSystem {
       .set(sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2])
       .normalize();
     this.waterUniforms.uSunColor.value.set(sky.sunHex);
+    this.waterUniforms.uSkyZenithColor.value.set(sky.zenithHex);
+    this.waterUniforms.uSkyHorizonColor.value.set(sky.horizonHex);
     this.waterUniforms.uShallowColor.value.set(sky.waterShallowHex);
     this.waterUniforms.uFresnelColor.value.set(sky.waterFresnelHex);
     this.waterBounceLight.color.set(sky.waterFresnelHex);
+    this.bayCausticLight.color.set(sky.waterShallowHex);
 
     if (this.activeSpaceTheme === 'night_mirror') {
       this.waterMat.color.set('#050912');
-      this.waterMat.roughness = 0.045;
-      this.waterMat.metalness = 0.84;
-      this.waterMat.clearcoatRoughness = 0.04;
+      this.waterMat.roughness = 0.04;
+      this.waterMat.metalness = 0.85;
+      this.waterMat.clearcoatRoughness = 0.035;
       this.waterMat.normalScale.set(0.12, 0.12);
-      this.waterMat.envMapIntensity = 2.0;
+      this.waterMat.envMapIntensity = 2.05;
       this.waterUniforms.uHeritageBoost.value = 0.25;
       this.waterBounceLight.intensity = 1.05;
+      this.bayCausticLight.intensity = 0.45;
     } else if (this.activeSpaceTheme === 'concert_arena') {
       this.waterMat.color.set('#09101c');
-      this.waterMat.roughness = 0.1;
+      this.waterMat.roughness = 0.095;
       this.waterMat.metalness = 0.74;
-      this.waterMat.clearcoatRoughness = 0.08;
+      this.waterMat.clearcoatRoughness = 0.075;
       this.waterMat.normalScale.set(0.08, 0.08);
       this.waterMat.envMapIntensity = 1.75;
       this.waterUniforms.uHeritageBoost.value = 0.18;
       this.waterBounceLight.intensity = 0.9;
+      this.bayCausticLight.intensity = 0.35;
     } else if (this.activeSpaceTheme === 'tropical_garden') {
       this.waterMat.color.set(sky.waterShallowHex);
-      this.waterMat.roughness = 0.13;
-      this.waterMat.metalness = 0.42;
-      this.waterMat.clearcoatRoughness = 0.09;
+      this.waterMat.roughness = 0.12;
+      this.waterMat.metalness = 0.44;
+      this.waterMat.clearcoatRoughness = 0.085;
       this.waterMat.normalScale.set(0.42, 0.42);
-      this.waterMat.envMapIntensity = 1.55;
-      this.waterUniforms.uHeritageBoost.value = 0.55;
-      this.waterBounceLight.intensity = 1.5;
+      this.waterMat.envMapIntensity = 1.6;
+      this.waterUniforms.uHeritageBoost.value = 0.58;
+      this.waterBounceLight.intensity = 1.55;
+      this.bayCausticLight.intensity = 1.05;
     } else {
-      // heritage_bay — heightened luminous IBL mirror gloss, crisp Fresnel & sunlit caustics
+      // heritage_bay — heightened HDR IBL mirror gloss, dynamic wave-coupled roughness & sunlit caustics
+      const ampNorm = THREE.MathUtils.clamp((this.waveAmplitude - 0.2) / 1.8, 0, 1);
       this.waterMat.color.set(sky.waterDeepHex);
-      this.waterMat.roughness = 0.055;
-      this.waterMat.metalness = 0.62;
-      this.waterMat.clearcoatRoughness = 0.035;
+      this.waterMat.roughness = 0.032 + ampNorm * 0.056;
+      this.waterMat.metalness = 0.66;
+      this.waterMat.clearcoatRoughness = 0.02 + ampNorm * 0.048;
       this.waterMat.specularColor.set(sky.sunHex);
-      this.waterMat.normalScale.set(0.42, 0.42);
-      this.waterMat.envMapIntensity = 2.35;
+      this.waterMat.normalScale.set(0.4, 0.4);
+      this.waterMat.envMapIntensity = 2.65 - ampNorm * 0.25;
       this.waterUniforms.uHeritageBoost.value = 1.0;
-      this.waterBounceLight.intensity = 2.65;
+      this.waterBounceLight.intensity = 2.85;
+      this.bayCausticLight.intensity = 1.75;
     }
   }
 
@@ -599,6 +861,11 @@ export class SkyWaterSystem {
   public setWaveAmplitude(amplitude: number): void {
     this.waveAmplitude = THREE.MathUtils.clamp(amplitude, 0.2, 2.0);
     this.waterUniforms.uWaveAmplitude.value = this.waveAmplitude;
+    if (this.activeSpaceTheme === 'heritage_bay') {
+      const ampNorm = THREE.MathUtils.clamp((this.waveAmplitude - 0.2) / 1.8, 0, 1);
+      this.waterMat.roughness = 0.032 + ampNorm * 0.056;
+      this.waterMat.clearcoatRoughness = 0.02 + ampNorm * 0.048;
+    }
   }
 
   public syncSunLight(position: THREE.Vector3, color: THREE.Color): void {
@@ -645,20 +912,23 @@ export class SkyWaterSystem {
       this.waterNormalB.offset.y =
         (this.waterNormalB.offset.y - delta * effectiveSpeed * 0.68 * crossZ) % 1;
 
-      const waveChop = (0.65 + this.waveSpeed * 0.2) * (0.45 + this.waveAmplitude * 0.55);
+      const waveChop = (0.62 + this.waveSpeed * 0.22) * (0.35 + this.waveAmplitude * 0.65);
       const rippleScale =
         this.activeSpaceTheme === 'night_mirror' || this.activeSpaceTheme === 'concert_arena'
-          ? (0.07 + windStrength * 0.08) * waveChop
-          : (0.24 + windStrength * 0.42) * waveChop;
+          ? (0.06 + windStrength * 0.08) * waveChop
+          : (0.2 + windStrength * 0.42) * waveChop;
       this.waterMat.normalScale.set(rippleScale, rippleScale);
-      this.waterMat.clearcoatNormalScale.set(rippleScale * 0.65, rippleScale * 0.65);
+      this.waterMat.clearcoatNormalScale.set(rippleScale * 0.62, rippleScale * 0.62);
 
-      // Dynamic glossy shimmer on Heritage Bay water reflection & bounce light
+      // Dynamic glossy shimmer & dual caustic bounce lighting on Heritage Bay water
       if (this.activeSpaceTheme === 'heritage_bay') {
-        const glossPulse = Math.sin(this.waterPhase * 2.1) * 0.14 * this.waveAmplitude;
-        this.waterMat.envMapIntensity = 2.35 + glossPulse + audioEnergy * 0.28;
+        const ampNorm = THREE.MathUtils.clamp((this.waveAmplitude - 0.2) / 1.8, 0, 1);
+        const glossPulse = Math.sin(this.waterPhase * 2.1) * 0.16 * this.waveAmplitude;
+        this.waterMat.envMapIntensity = 2.65 - ampNorm * 0.22 + glossPulse + audioEnergy * 0.3;
         this.waterBounceLight.intensity =
-          2.55 + Math.sin(this.waterPhase * 2.1) * 0.4 * this.waveAmplitude + audioEnergy * 0.5;
+          2.75 + Math.sin(this.waterPhase * 2.1) * 0.46 * this.waveAmplitude + audioEnergy * 0.55;
+        this.bayCausticLight.intensity =
+          1.65 + Math.cos(this.waterPhase * 1.7 + 0.9) * 0.34 * this.waveAmplitude + audioEnergy * 0.35;
       }
     }
 

@@ -343,6 +343,46 @@ export function getVietnameseCompassLabel(deg: number): string {
   return WIND_DIRECTION_COMPASS[idx]?.fullLabel ?? 'Đông Bắc';
 }
 
+export interface WaveStatePreset {
+  id: 'calm_mirror' | 'gentle_bay' | 'lively_swell';
+  label: string;
+  caption: string;
+  waveSpeed: number;
+  waveAmplitude: number;
+}
+
+export const WAVE_STATE_PRESETS: WaveStatePreset[] = [
+  {
+    id: 'calm_mirror',
+    label: 'Mặt gương',
+    caption: 'Phản chiếu tối đa',
+    waveSpeed: 0.35,
+    waveAmplitude: 0.25,
+  },
+  {
+    id: 'gentle_bay',
+    label: 'Sóng vịnh êm',
+    caption: 'Cân bằng tự nhiên',
+    waveSpeed: 1.0,
+    waveAmplitude: 1.0,
+  },
+  {
+    id: 'lively_swell',
+    label: 'Biển động',
+    caption: 'Gợn sóng & lấp lánh',
+    waveSpeed: 1.75,
+    waveAmplitude: 1.7,
+  },
+];
+
+export function getVietnameseWaveStateLabel(speed: number, amplitude: number): string {
+  if (amplitude <= 0.45 && speed <= 0.65) return 'Phẳng lặng · Gương soi';
+  if (amplitude <= 0.55) return 'Gợn lăn tăn · Phản chiếu trong';
+  if (amplitude >= 1.5 || speed >= 1.6) return 'Sóng lớn · Lấp lánh mạnh';
+  if (amplitude >= 1.15 || speed >= 1.25) return 'Sóng vịnh rộn ràng';
+  return 'Sóng vịnh êm · Tiêu chuẩn';
+}
+
 export const DEFAULT_WORLD_CUSTOMIZATION: WorldCustomizationState = {
   skyPreset: 'dong_son_sunset',
   weatherMode: 'fireflies',

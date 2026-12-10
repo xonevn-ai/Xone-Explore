@@ -32,11 +32,28 @@ import {
   QUICK_MOOD_PRESETS,
   SKY_PRESETS,
   SPACE_THEMES,
+  WAVE_STATE_PRESETS,
   WEATHER_MODES,
   WIND_DIRECTION_COMPASS,
   getVietnameseCompassLabel,
+  getVietnameseWaveStateLabel,
   type QuickMoodPreset,
 } from '../core/worldPresets';
+
+function buildWavePreviewPath(speed: number, amplitude: number, phaseOffset: number): string {
+  const width = 220;
+  const midY = 18;
+  const cycles = 1.6 + speed * 1.45;
+  const peak = 2.2 + amplitude * 6.2;
+  const points: string[] = [];
+  for (let i = 0; i <= 44; i += 1) {
+    const t = i / 44;
+    const x = (t * width).toFixed(1);
+    const y = (midY + Math.sin(t * Math.PI * 2 * cycles + phaseOffset) * peak).toFixed(1);
+    points.push(`${i === 0 ? 'M' : 'L'}${x},${y}`);
+  }
+  return points.join(' ');
+}
 
 type CustomizerTab = 'sky' | 'space' | 'objects' | 'camera';
 
@@ -89,15 +106,29 @@ export function WorldCustomizerDrawer({
   const windPercent = Math.round(customization.windStrength * 100);
   const windDeg = Math.round(((customization.windDirectionDeg % 360) + 360) % 360);
   const windCompassLabel = getVietnameseCompassLabel(windDeg);
-  const waveSpeedRounded = Number(customization.waveSpeed.toFixed(1));
-  const waveAmplitudeRounded = Number(customization.waveAmplitude.toFixed(1));
+  const waveSpeedVal = Number(customization.waveSpeed.toFixed(2));
+  const waveAmplitudeVal = Number(customization.waveAmplitude.toFixed(2));
+  const waveFrequencyHz = (0.35 + waveSpeedVal * 0.5).toFixed(2);
+  const waveHeightCm = Math.round(waveAmplitudeVal * 19);
+  const waveStateLabel = getVietnameseWaveStateLabel(waveSpeedVal, waveAmplitudeVal);
+  const primaryWavePath = buildWavePreviewPath(waveSpeedVal, waveAmplitudeVal, 0);
+  const secondaryWavePath = buildWavePreviewPath(
+    waveSpeedVal * 1.18,
+    waveAmplitudeVal * 0.62,
+    1.35,
+  );
+  const stepWaveValue = (field: 'waveSpeed' | 'waveAmplitude', deltaStep: number) => {
+    const current = field === 'waveSpeed' ? waveSpeedVal : waveAmplitudeVal;
+    const next = Math.min(2.0, Math.max(0.2, Math.round((current + deltaStep) * 20) / 20));
+    onUpdateCustomization({ [field]: next });
+  };
   const isDefault =
     customization.skyPreset === DEFAULT_WORLD_CUSTOMIZATION.skyPreset &&
     customization.weatherMode === DEFAULT_WORLD_CUSTOMIZATION.weatherMode &&
     Math.abs(customization.windStrength - DEFAULT_WORLD_CUSTOMIZATION.windStrength) < 0.01 &&
     Math.abs(customization.windDirectionDeg - DEFAULT_WORLD_CUSTOMIZATION.windDirectionDeg) < 1 &&
-    Math.abs(customization.waveSpeed - DEFAULT_WORLD_CUSTOMIZATION.waveSpeed) < 0.05 &&
-    Math.abs(customization.waveAmplitude - DEFAULT_WORLD_CUSTOMIZATION.waveAmplitude) < 0.05 &&
+    Math.abs(customization.waveSpeed - DEFAULT_WORLD_CUSTOMIZATION.waveSpeed) < 0.02 &&
+    Math.abs(customization.waveAmplitude - DEFAULT_WORLD_CUSTOMIZATION.waveAmplitude) < 0.02 &&
     customization.spaceTheme === DEFAULT_WORLD_CUSTOMIZATION.spaceTheme &&
     customization.hubVariant === DEFAULT_WORLD_CUSTOMIZATION.hubVariant &&
     customization.b2bVariant === DEFAULT_WORLD_CUSTOMIZATION.b2bVariant &&
@@ -377,69 +408,188 @@ export function WorldCustomizerDrawer({
               </div>
             </section>
 
-            {/* Water Wave Speed & Wave Amplitude Controls */}
-            <section className="space-y-3 rounded-xl border border-slate-800/90 bg-slate-900/55 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                <Waves className="h-3.5 w-3.5 text-amber-300" />
-                <span>Sóng nước & Phản chiếu mặt vịnh</span>
+            {/* Detailed Water Wave Speed & Wave Amplitude Controls */}
+            <section className="space-y-3 rounded-xl border border-emerald-500/25 bg-slate-900/65 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                  <Waves className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Sóng nước & Phản chiếu vịnh</span>
+                </div>
+                <span className="text-[10px] font-medium text-emerald-300">{waveStateLabel}</span>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between text-xs">
+              {/* 1-Tap Sea State Presets */}
+              <div
+                className="grid grid-cols-3 gap-1"
+                role="group"
+                aria-label="Chọn nhanh trạng thái sóng mặt vịnh"
+              >
+                {WAVE_STATE_PRESETS.map((preset) => {
+                  const active =
+                    Math.abs(waveSpeedVal - preset.waveSpeed) <= 0.08 &&
+                    Math.abs(waveAmplitudeVal - preset.waveAmplitude) <= 0.08;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateCustomization({
+                          waveSpeed: preset.waveSpeed,
+                          waveAmplitude: preset.waveAmplitude,
+                          waterAnimationEnabled: true,
+                        })
+                      }
+                      title={preset.caption}
+                      className={`min-h-[34px] rounded-lg border px-1.5 py-1 text-center text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                        active
+                          ? 'border-amber-300/70 bg-amber-400/18 text-amber-100'
+                          : 'border-slate-800/90 bg-[#070d16]/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Live Wave Profile Preview SVG */}
+              <div className="overflow-hidden rounded-lg border border-slate-800/80 bg-[#070d16]/80 px-2 py-1">
+                <svg
+                  viewBox="0 0 220 36"
+                  className="h-7 w-full"
+                  role="img"
+                  aria-label={`Biểu đồ sóng: tốc độ ${waveSpeedVal.toFixed(2)} lần, biên độ ${waveHeightCm} cm`}
+                >
+                  <line
+                    x1="0"
+                    y1="18"
+                    x2="220"
+                    y2="18"
+                    stroke="rgba(148,163,184,0.18)"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  <path
+                    d={secondaryWavePath}
+                    fill="none"
+                    stroke="rgba(250,204,21,0.45)"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={primaryWavePath}
+                    fill="none"
+                    stroke="#34d399"
+                    strokeWidth="1.85"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+
+              {!customization.waterAnimationEnabled && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateCustomization({ waterAnimationEnabled: true })}
+                  className="w-full rounded-lg border border-amber-400/40 bg-amber-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
+                >
+                  Đang tạm dừng sóng nước · Nhấn để bật lại
+                </button>
+              )}
+
+              {/* Slider 1: Detailed Wave Speed */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <label htmlFor="xone-wave-speed-slider" className="font-semibold text-slate-200">
                     Tốc độ sóng nước
                   </label>
-                  <span className="font-mono-num text-xs font-semibold text-amber-300">
-                    {waveSpeedRounded.toFixed(1)}×
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepWaveValue('waveSpeed', -0.1)}
+                      aria-label="Giảm tốc độ sóng"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-xs font-bold text-slate-300 hover:border-amber-400/60 hover:text-white"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-[82px] text-right font-mono-num text-[11px] font-semibold text-amber-300">
+                      {waveSpeedVal.toFixed(2)}× · {waveFrequencyHz} Hz
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => stepWaveValue('waveSpeed', 0.1)}
+                      aria-label="Tăng tốc độ sóng"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-xs font-bold text-slate-300 hover:border-amber-400/60 hover:text-white"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <input
                   id="xone-wave-speed-slider"
                   type="range"
-                  min={2}
-                  max={20}
-                  step={1}
-                  value={Math.round(waveSpeedRounded * 10)}
+                  min={20}
+                  max={200}
+                  step={5}
+                  value={Math.round(waveSpeedVal * 100)}
                   onChange={(e) =>
-                    onUpdateCustomization({ waveSpeed: Number(e.target.value) / 10 })
+                    onUpdateCustomization({ waveSpeed: Number(e.target.value) / 100 })
                   }
-                  className="mt-2 h-2 w-full cursor-pointer accent-amber-400"
+                  className="h-2 w-full cursor-pointer accent-amber-400"
                 />
-                <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-                  <span>Êm ả (0.2×)</span>
-                  <span>Tiêu chuẩn (1.0×)</span>
-                  <span>Nhanh (2.0×)</span>
+                <div className="flex justify-between font-mono-num text-[10px] text-slate-500">
+                  <span>Êm ả (0.20×)</span>
+                  <span>Tiêu chuẩn (1.00×)</span>
+                  <span>Nhanh (2.00×)</span>
                 </div>
               </div>
 
-              <div className="border-t border-slate-800/80 pt-2.5">
-                <div className="flex items-center justify-between text-xs">
+              {/* Slider 2: Detailed Wave Amplitude */}
+              <div className="space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <label
                     htmlFor="xone-wave-amplitude-slider"
                     className="font-semibold text-slate-200"
                   >
                     Biên độ dao động sóng
                   </label>
-                  <span className="font-mono-num text-xs font-semibold text-emerald-300">
-                    {waveAmplitudeRounded.toFixed(1)}×
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepWaveValue('waveAmplitude', -0.1)}
+                      aria-label="Giảm biên độ dao động sóng"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-xs font-bold text-slate-300 hover:border-emerald-400/60 hover:text-white"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-[82px] text-right font-mono-num text-[11px] font-semibold text-emerald-300">
+                      {waveAmplitudeVal.toFixed(2)}× · ~{waveHeightCm} cm
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => stepWaveValue('waveAmplitude', 0.1)}
+                      aria-label="Tăng biên độ dao động sóng"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-xs font-bold text-slate-300 hover:border-emerald-400/60 hover:text-white"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <input
                   id="xone-wave-amplitude-slider"
                   type="range"
-                  min={2}
-                  max={20}
-                  step={1}
-                  value={Math.round(waveAmplitudeRounded * 10)}
+                  min={20}
+                  max={200}
+                  step={5}
+                  value={Math.round(waveAmplitudeVal * 100)}
                   onChange={(e) =>
-                    onUpdateCustomization({ waveAmplitude: Number(e.target.value) / 10 })
+                    onUpdateCustomization({ waveAmplitude: Number(e.target.value) / 100 })
                   }
-                  className="mt-2 h-2 w-full cursor-pointer accent-emerald-400"
+                  className="h-2 w-full cursor-pointer accent-emerald-400"
                 />
-                <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-                  <span>Phẳng lặng (0.2×)</span>
-                  <span>Tiêu chuẩn (1.0×)</span>
-                  <span>Sóng lớn (2.0×)</span>
+                <div className="flex justify-between font-mono-num text-[10px] text-slate-500">
+                  <span>Phẳng lặng (0.20×)</span>
+                  <span>Tiêu chuẩn (1.00×)</span>
+                  <span>Sóng lớn (2.00×)</span>
                 </div>
               </div>
             </section>

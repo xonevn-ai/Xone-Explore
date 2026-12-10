@@ -638,18 +638,22 @@ export class DioramaEngine {
     _targetHemiGround.set(sky.hemiGroundHex);
     _targetRimColor.set(sky.rimHex);
     const isHeritageBay = next.spaceTheme === 'heritage_bay';
-    this.targetSunIntensity = sky.sunIntensity * (isHeritageBay ? 1.08 : 1.0);
-    this.targetHemiIntensity = sky.hemiIntensity * (isHeritageBay ? 1.08 : 1.0);
-    this.targetRimIntensity = sky.rimIntensity * (isHeritageBay ? 1.18 : 1.0);
+    const isNightSky =
+      next.skyPreset === 'xone_aurora_night' || next.skyPreset === 'sky_lantern_festival';
+    this.targetSunIntensity = sky.sunIntensity * (isHeritageBay ? 1.1 : 1.0);
+    this.targetHemiIntensity = sky.hemiIntensity * (isHeritageBay ? 1.1 : 1.0);
+    this.targetRimIntensity = sky.rimIntensity * (isHeritageBay ? 1.22 : 1.0);
     this.targetFogDensity = sky.fogDensity;
     this.targetEnvIntensity = isHeritageBay
-      ? 1.48
+      ? isNightSky
+        ? 1.42
+        : 1.58
       : next.spaceTheme === 'night_mirror'
-        ? 1.28
+        ? 1.32
         : next.spaceTheme === 'tropical_garden'
-          ? 1.22
-          : 1.14;
-    this.targetExposure = isHeritageBay ? 1.14 : 1.08;
+          ? 1.25
+          : 1.16;
+    this.targetExposure = isHeritageBay ? (isNightSky ? 1.12 : 1.16) : 1.08;
     this.keyLight.position.set(sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2]);
     this.windSystem.setShowSkyLanterns(sky.showSkyLanterns);
     this.fireworksSystem.setSkyPreset(next.skyPreset);
@@ -882,9 +886,16 @@ export class DioramaEngine {
       3.0,
       delta,
     );
+    const dynamicEnvTarget =
+      this.customization.spaceTheme === 'heritage_bay' && !isBatterySaver
+        ? this.targetEnvIntensity +
+          Math.sin(elapsed * 1.15 * this.customization.waveSpeed) *
+            0.045 *
+            this.customization.waveAmplitude
+        : this.targetEnvIntensity;
     this.scene.environmentIntensity = THREE.MathUtils.damp(
       this.scene.environmentIntensity,
-      this.targetEnvIntensity,
+      dynamicEnvTarget,
       3.0,
       delta,
     );
@@ -896,7 +907,7 @@ export class DioramaEngine {
     );
     if (this.customization.spaceTheme === 'heritage_bay' && !isBatterySaver) {
       this.scene.environmentRotation.y =
-        (this.scene.environmentRotation.y + delta * 0.018 * this.customization.waveSpeed) %
+        (this.scene.environmentRotation.y + delta * 0.015 * this.customization.waveSpeed) %
         (Math.PI * 2);
     }
     this.skyWater.syncSunLight(this.keyLight.position, this.keyLight.color);
