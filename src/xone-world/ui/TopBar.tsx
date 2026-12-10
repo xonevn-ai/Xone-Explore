@@ -29,7 +29,7 @@ interface TopBarProps {
 const PERF_OPTIONS: Array<{ value: PerfMode; label: string }> = [
   { value: 'auto', label: 'Tự động' },
   { value: 'high', label: 'Cao' },
-  { value: 'battery_saver', label: 'Tiết kiệm pin' },
+  { value: 'battery_saver', label: '30fps' },
 ];
 
 export function TopBar({
@@ -46,8 +46,8 @@ export function TopBar({
   onResetCamera,
 }: TopBarProps) {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 p-3 sm:p-4">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 p-3 sm:p-4">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 lg:flex-nowrap">
         {/* Brand mark */}
         <button
           type="button"
@@ -62,14 +62,14 @@ export function TopBar({
             <span className="text-sm font-bold tracking-tight text-white whitespace-nowrap">
               XONE World 3D
             </span>
-            <span className="hidden text-[11px] text-slate-400 sm:block whitespace-nowrap">
+            <span className="hidden text-[11px] text-slate-400 2xl:block whitespace-nowrap">
               Tổ Hợp Trải Nghiệm Tương Tác XONE Media
             </span>
           </span>
         </button>
 
         {/* Action controls */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 lg:flex-nowrap">
           {/* Audio toggle with mini static/reactive bars */}
           <button
             type="button"
@@ -141,7 +141,7 @@ export function TopBar({
             aria-label="Xuất thẻ chia sẻ PNG"
           >
             <Share2 className="h-4 w-4 text-emerald-400" />
-            <span className="hidden xl:inline">Thẻ chia sẻ</span>
+            <span className="hidden 2xl:inline">Thẻ chia sẻ</span>
           </button>
 
           {/* Clean Video Recording Mode */}
@@ -152,7 +152,7 @@ export function TopBar({
             title="Ẩn toàn bộ bảng điều khiển để quay màn hình"
           >
             <Camera className="h-4 w-4 text-emerald-400" />
-            <span className="hidden lg:inline">Chế độ Quay Video</span>
+            <span className="hidden xl:inline">Quay Video</span>
           </button>
 
           {/* Direct XONE portal shortcut */}
@@ -169,7 +169,7 @@ export function TopBar({
 
           {/* Performance Mode selector */}
           <div
-            className="hidden md:flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-500/25 bg-[#0b1320]/88 px-2 py-1"
+            className="hidden xl:flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-500/25 bg-[#0b1320]/88 px-1.5 py-1"
             role="group"
             aria-label="Chế độ hiệu năng đồ họa 3D"
           >

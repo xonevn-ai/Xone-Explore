@@ -10,7 +10,11 @@ import type {
   ZoneId,
 } from '../core/types';
 import { B2B_SPACE_MAP, TIME_OF_DAY_SLOTS } from '../core/xoneCatalog';
-import { loadSafeGlb } from './loadSafeGlb';
+import {
+  disposeObjectSubtree,
+  loadAllZoneGlbs,
+  type LoadedZoneGlbHandles,
+} from './zoneGlbLoader';
 import { buildProceduralDiorama, type ProceduralDioramaHandles } from './proceduralProps';
 
 export interface DioramaEngineOptions {
@@ -33,22 +37,22 @@ interface CameraPreset {
 const CAMERA_PRESETS: Record<ZoneId, CameraPreset> = {
   hub: {
     position: new THREE.Vector3(0.5, 11.2, 18.8),
-    target: new THREE.Vector3(0, 1.3, 0),
+    target: new THREE.Vector3(0, 1.4, 0),
   },
   b2b_spaces: {
-    position: new THREE.Vector3(-12.2, 6.2, -10.8),
-    target: new THREE.Vector3(-5.0, 1.35, -4.1),
+    position: new THREE.Vector3(-0.4, 5.4, 2.1),
+    target: new THREE.Vector3(-5.0, 1.3, -4.1),
   },
   audio_studio: {
-    position: new THREE.Vector3(12.2, 5.8, -10.6),
+    position: new THREE.Vector3(0.4, 5.4, 2.1),
     target: new THREE.Vector3(5.0, 1.25, -4.1),
   },
   ai_market: {
-    position: new THREE.Vector3(-11.8, 6.2, 11.2),
+    position: new THREE.Vector3(-11.4, 6.0, 10.8),
     target: new THREE.Vector3(-5.0, 1.8, 4.1),
   },
   ben_trong_dong: {
-    position: new THREE.Vector3(12.4, 6.1, 11.4),
+    position: new THREE.Vector3(11.6, 5.8, 10.8),
     target: new THREE.Vector3(5.0, 1.35, 4.2),
   },
 };
@@ -90,6 +94,12 @@ export class DioramaEngine {
   private controls: OrbitControls;
   private envTexture: THREE.Texture;
   private handles: ProceduralDioramaHandles;
+  private glbHandles: LoadedZoneGlbHandles = {
+    roots: [],
+    aiCrystalRoot: null,
+    dongSonRoot: null,
+    lacBirdsRoot: null,
+  };
 
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -161,7 +171,7 @@ export class DioramaEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.22;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(width, height, false);
@@ -203,13 +213,17 @@ export class DioramaEngine {
     this.handles = buildProceduralDiorama(maxAniso, this.isSoftwareGl);
     this.scene.add(this.handles.islandGroup);
 
-    // Optional external GLB override check (silently falls back to procedural)
+    // Load curated local/same-origin GLB models over instant procedural fallbacks
     if (options.assetBaseUrl) {
-      void loadSafeGlb(options.assetBaseUrl, 'xone-hub-emblem.glb').then((loaded) => {
-        if (!loaded || this.disposed) return;
-        loaded.scene.position.set(0, 2.6, 0);
-        this.handles.islandGroup.add(loaded.scene);
-      });
+      void loadAllZoneGlbs(options.assetBaseUrl, this.handles, () => this.disposed).then(
+        (loadedHandles) => {
+          if (this.disposed) {
+            loadedHandles.roots.forEach((r) => disposeObjectSubtree(r));
+            return;
+          }
+          this.glbHandles = loadedHandles;
+        },
+      );
     }
 
     // OrbitControls with clamped polar angle & smooth damping
@@ -490,7 +504,7 @@ export class DioramaEngine {
     // Hub animations: spinning vinyl, pulsing holographic wave rings, hovering X totem
     this.handles.hubVinylDisc.rotation.y += delta * (audioState.isPlaying ? 1.35 : 0.32);
     this.handles.hubEmblem.rotation.y = Math.sin(elapsed * 0.55) * 0.42;
-    this.handles.hubEmblem.position.y = 2.65 + Math.sin(elapsed * 1.6) * 0.12;
+    this.handles.hubEmblem.position.y = 3.22 + Math.sin(elapsed * 1.6) * 0.1;
 
     this.handles.hubWaveRings.forEach((ring, idx) => {
       const bandVal = bands[idx * 3] ?? energy;
@@ -531,8 +545,13 @@ export class DioramaEngine {
     );
 
     // AI Market rotating prism core, golden rings, and bobbing license cards
-    this.handles.aiPrismCore.rotation.y += delta * 0.68;
-    this.handles.aiPrismCore.position.y = 2.05 + Math.sin(elapsed * 1.4) * 0.1;
+    if (this.glbHandles.aiCrystalRoot) {
+      this.glbHandles.aiCrystalRoot.rotation.y += delta * 0.48;
+      this.glbHandles.aiCrystalRoot.position.y = 0.86 + Math.sin(elapsed * 1.4) * 0.08;
+    } else {
+      this.handles.aiPrismCore.rotation.y += delta * 0.68;
+      this.handles.aiPrismCore.position.y = 2.05 + Math.sin(elapsed * 1.4) * 0.1;
+    }
     this.handles.aiOuterRings[0].rotation.z += delta * 0.45;
     this.handles.aiOuterRings[1].rotation.z -= delta * 0.34;
     this.handles.aiLicenseCards.forEach((card, i) => {
@@ -544,10 +563,14 @@ export class DioramaEngine {
     });
 
     // Heritage Sanctuary: slow Dong Son drum rotation & peaceful circling Lac birds
-    this.handles.dongSonDrumTop.rotation.y += delta * 0.28;
+    if (this.glbHandles.dongSonRoot) {
+      this.glbHandles.dongSonRoot.rotation.y += delta * 0.22;
+    } else {
+      this.handles.dongSonDrumTop.rotation.y += delta * 0.28;
+    }
     this.handles.lacBirdsGroup.rotation.y -= delta * 0.38;
     this.handles.lacBirdsGroup.position.y = 3.12 + Math.sin(elapsed * 1.1) * 0.14;
-    this.handles.heritageGlowLight.intensity = 3.3 + Math.sin(elapsed * 1.8) * 0.35;
+    this.handles.heritageGlowLight.intensity = 3.5 + Math.sin(elapsed * 1.8) * 0.35;
 
     // Active / Hovered zone ring highlight
     (Object.keys(this.handles.zoneRings) as ZoneId[]).forEach((zid) => {
@@ -610,6 +633,7 @@ export class DioramaEngine {
     this.controls.dispose();
     this.envTexture.dispose();
     this.handles.textures.forEach((tex) => tex.dispose());
+    this.glbHandles.roots.forEach((root) => disposeObjectSubtree(root));
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {

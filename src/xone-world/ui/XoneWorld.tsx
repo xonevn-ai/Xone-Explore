@@ -36,7 +36,7 @@ export function XoneWorld({
   audioBridge: injectedAudioBridge,
   onNavigate,
   onTelemetry,
-  assetBaseUrl,
+  assetBaseUrl = './models',
   initialZone = 'hub',
 }: XoneWorldProps) {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);

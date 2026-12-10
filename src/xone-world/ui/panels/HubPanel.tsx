@@ -1,6 +1,7 @@
 import { ArrowRight, Play, Sparkles } from 'lucide-react';
 import type { ZoneId } from '../../core/types';
 import { PLATFORM_STATS, XONE_BRAND, ZONES } from '../../core/xoneCatalog';
+import { ZoneVisualBanner } from './ZoneVisualBanner';
 
 interface HubPanelProps {
   onSelectZone: (zone: ZoneId) => void;
@@ -17,6 +18,13 @@ export function HubPanel({
 
   return (
     <div className="space-y-4">
+      <ZoneVisualBanner
+        src="./images/zone-hub.jpg"
+        alt="Tổng quan hệ sinh thái XONE Media"
+        badge="XONE Ecosystem"
+        caption="Âm nhạc bản quyền Việt, công cụ AI trên thiết bị & không gian giải trí"
+      />
+
       {/* Verified platform milestones */}
       <div>
         <div className="flex items-center justify-between text-xs text-slate-400">
