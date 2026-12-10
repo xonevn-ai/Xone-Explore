@@ -73,4 +73,10 @@ npm run preview
 
 - **Minh bạch AI:** Âm nhạc được sản xuất với sự hỗ trợ của AI — con người lên ý tưởng, định hướng, biên tập và chịu trách nhiệm cuối cùng — thuộc sở hữu và phân phối bởi **XONE Media**.
 - **Phạm vi giấy phép:** Mọi giấy phép nhạc thương mại B2B và giao dịch trên Sàn Nhạc XONE đều là giấy phép sử dụng **KHÔNG độc quyền**, rõ phạm vi khai thác.
+- **Hệ sinh thái dịch vụ chính thức trên [xone.vn](https://xone.vn):**
+  - [Giải pháp nhạc nền B2B (11 ngành hàng)](https://xone.vn/giai-phap) · [Tính phí bản quyền](https://xone.vn/tinh-phi-ban-quyen)
+  - [Audio Studio & 8 công cụ AI cục bộ](https://xone.vn/audio-studio) · [Tạo nhạc AI](https://xone.vn/tao-nhac)
+  - [Sàn Nhạc XONE (giấy phép không độc quyền)](https://xone.vn/san-nhac) · [Bến Trống Đồng 3D](https://xone.vn/giai-tri/ben-trong-dong)
+  - [Về XONE Media](https://xone.vn/ve-xone) · [Khám phá 3D trên xone.vn](https://xone.vn/kham-pha-3d)
+- **Từ khóa tìm kiếm:** `XONE Media`, `XONE World 3D`, `nhạc nền B2B`, `nhạc bản quyền không độc quyền`, `sàn nhạc Việt Nam`, `Web Audio 4-stem mixer`, `Three.js interactive island`, `Bến Trống Đồng 3D`.
 - **Góp ý / Cộng tác:** Nếu bạn có ý tưởng hay về 3D, âm thanh Web Audio hoặc muốn trải nghiệm hệ thống đầy đủ, rất mong nhận được góp ý qua GitHub Issues hoặc [xone.vn/lien-he](https://xone.vn/lien-he).
