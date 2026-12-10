@@ -26,10 +26,12 @@ import { hydrateAssetManifestSlots } from './assetManifest';
 import { FireworksSystem } from './fireworksSystem';
 import { FoliageWindSystem } from './foliageWindSystem';
 import { LivingCreaturesSystem } from './livingCreaturesSystem';
+import { disposeGlbObject } from './loadSafeGlb';
 import {
   applySpaceThemeToIsland,
   buildProceduralDiorama,
   type ProceduralDioramaHandles,
+  type SlotMountTarget,
 } from './proceduralProps';
 import { SkyWaterSystem } from './skyWaterSystem';
 import { WingedBirdSystem } from './wingedBirdSystem';
@@ -123,6 +125,11 @@ const _targetHemiGround = new THREE.Color('#10222f');
 const _targetRimColor = new THREE.Color('#10b981');
 const _targetB2bColor = new THREE.Color('#f59e0b');
 const _currentB2bColor = new THREE.Color('#f59e0b');
+const _cycleSunTint = new THREE.Color();
+const _cycleHemiTint = new THREE.Color();
+const _dayColor = new THREE.Color('#fff5e0');
+const _sunsetColor = new THREE.Color('#ff9d52');
+const _nightColor = new THREE.Color('#6ee7b7');
 
 export class DioramaEngine {
   private container: HTMLElement;
@@ -150,6 +157,20 @@ export class DioramaEngine {
   private creatureSystem: LivingCreaturesSystem;
   private handles: ProceduralDioramaHandles;
   private externalMixers: THREE.AnimationMixer[] = [];
+  private loadedGlbRoots: THREE.Object3D[] = [];
+  private slowSpinGlbs: Array<{
+    obj: THREE.Object3D;
+    baseY: number;
+    speed: number;
+    hoverAmp: number;
+    phase: number;
+  }> = [];
+  private audioReactiveGlbs: Array<{
+    obj: THREE.Object3D;
+    baseScaleY: number;
+    emissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseIntensity: number }>;
+  }> = [];
+  private dayNightPhase = 0;
 
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -304,19 +325,81 @@ export class DioramaEngine {
 
     // Plug-and-play optional GLB manifest hydration (silent fallback if absent)
     if (options.assetBaseUrl) {
+      const mergedSlotMountMap: Record<string, SlotMountTarget> = {
+        ...this.handles.slotMountMap,
+        bay_karst_peak: {
+          container: this.skyWater.karstGroup,
+          placeholder: this.skyWater.karstProceduralGroup,
+        },
+      };
+
       void hydrateAssetManifestSlots(
         options.assetBaseUrl,
         this.handles.islandGroup,
-        this.handles.placeholderSlots,
+        mergedSlotMountMap,
         {
           onMixersCreated: (mixers) => {
             this.externalMixers.push(...mixers);
           },
-          onBirdGlbLoaded: (slotId, glbScene, animations) => {
-            this.birdSystem.attachRiggedGlb(slotId, glbScene, animations);
+          onLoadedRoots: (roots) => {
+            this.loadedGlbRoots.push(...roots);
           },
-          onCreatureGlbLoaded: (slotId, glbScene, animations) => {
-            this.creatureSystem.attachRiggedGlb(slotId, glbScene, animations);
+          onFoliageGlbLoaded: (obj) => {
+            this.windSystem.registerSwayNode(obj, 0.055, 1.45);
+          },
+          onSlowSpinGlbLoaded: (obj, slotId) => {
+            const shouldHover = slotId === 'ai_crystal' || slotId === 'hub_logo_drone';
+            const speed =
+              slotId === 'hub_vinyl_turntable'
+                ? 0.95
+                : slotId === 'heritage_dong_son_drum'
+                  ? 0.24
+                  : 0.52;
+            this.slowSpinGlbs.push({
+              obj,
+              baseY: obj.position.y,
+              speed,
+              hoverAmp: shouldHover ? 0.1 : 0,
+              phase: this.slowSpinGlbs.length * 1.1,
+            });
+          },
+          onAudioReactiveGlbLoaded: (obj) => {
+            const emissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseIntensity: number }> =
+              [];
+            obj.traverse((child) => {
+              if (child instanceof THREE.Mesh) {
+                const mats = Array.isArray(child.material) ? child.material : [child.material];
+                mats.forEach((m) => {
+                  if (m instanceof THREE.MeshStandardMaterial) {
+                    const hasEmissive =
+                      m.emissive.r > 0.02 || m.emissive.g > 0.02 || m.emissive.b > 0.02;
+                    if (hasEmissive || m.emissiveMap) {
+                      emissiveMats.push({
+                        mat: m,
+                        baseIntensity: Math.max(0.35, m.emissiveIntensity || 0.55),
+                      });
+                    }
+                  }
+                });
+              }
+            });
+            this.audioReactiveGlbs.push({
+              obj,
+              baseScaleY: obj.scale.y,
+              emissiveMats,
+            });
+          },
+          onBirdGlbLoaded: (slotId, glbScene, animations, targetHeight) => {
+            this.birdSystem.attachRiggedGlb(
+              slotId,
+              glbScene,
+              animations,
+              targetHeight,
+              this.handles.heritageGroup,
+            );
+          },
+          onCreatureGlbLoaded: (slotId, glbScene, animations, targetHeight) => {
+            this.creatureSystem.attachRiggedGlb(slotId, glbScene, animations, targetHeight);
           },
         },
         () => this.disposed,
@@ -476,12 +559,18 @@ export class DioramaEngine {
       const birdId = hitObj.userData.birdId as string | undefined;
       if (creatureId) {
         const toast = this.creatureSystem.triggerCreatureInteraction(creatureId);
-        if (toast) this.onInteractionToast?.(toast);
+        if (toast) {
+          this.audioBridge.playInteractionChime?.('creature');
+          this.onInteractionToast?.(toast);
+        }
         return;
       }
       if (birdId) {
         const toast = this.birdSystem.triggerInteraction(birdId);
-        if (toast) this.onInteractionToast?.(toast);
+        if (toast) {
+          this.audioBridge.playInteractionChime?.('creature');
+          this.onInteractionToast?.(toast);
+        }
         return;
       }
     }
@@ -500,6 +589,7 @@ export class DioramaEngine {
     const waterHits = this.interactiveRaycaster.intersectObject(this.skyWater.waterMesh, false);
     if (waterHits.length > 0 && waterHits[0].point.length() > 9.5) {
       const toast = this.creatureSystem.spawnWaterRipple(waterHits[0].point);
+      this.audioBridge.playInteractionChime?.('water');
       this.onInteractionToast?.(toast);
     }
   }
@@ -525,6 +615,10 @@ export class DioramaEngine {
 
   public resetOverview(): void {
     this.flyToZone('hub');
+  }
+
+  public triggerFireworksSalvo(count = 3): void {
+    this.fireworksSystem.launchSalvo(count);
   }
 
   public applyCustomization(next: WorldCustomizationState): void {
@@ -710,25 +804,62 @@ export class DioramaEngine {
     }
     this.controls.update();
 
-    // 2. Smooth atmospheric lighting & fog interpolation
+    // 2. Smooth atmospheric lighting & fog interpolation (with optional gentle Day-Night arc)
     const lerpAlpha = 1 - Math.exp(-3.0 * delta);
     this.fog.color.lerp(_targetFogColor, lerpAlpha);
     this.fog.density = THREE.MathUtils.damp(this.fog.density, this.targetFogDensity, 3.0, delta);
-    this.keyLight.color.lerp(_targetSunColor, lerpAlpha);
-    this.keyLight.intensity = THREE.MathUtils.damp(
-      this.keyLight.intensity,
-      this.targetSunIntensity,
-      3.0,
-      delta,
-    );
-    this.hemiLight.color.lerp(_targetHemiSky, lerpAlpha);
-    this.hemiLight.groundColor.lerp(_targetHemiGround, lerpAlpha);
-    this.hemiLight.intensity = THREE.MathUtils.damp(
-      this.hemiLight.intensity,
-      this.targetHemiIntensity,
-      3.0,
-      delta,
-    );
+
+    if (this.customization.dayNightCycleEnabled && !isBatterySaver) {
+      this.dayNightPhase = (this.dayNightPhase + delta * 0.14) % (Math.PI * 2);
+      const sunElevation = Math.sin(this.dayNightPhase); // -1 night -> +1 noon
+      const arcAngle = this.dayNightPhase;
+      this.keyLight.position.set(
+        Math.cos(arcAngle) * 26,
+        Math.max(4.5, 13 + sunElevation * 11),
+        Math.sin(arcAngle) * 20,
+      );
+
+      const dayT = THREE.MathUtils.clamp((sunElevation + 1) * 0.5, 0, 1);
+      if (dayT < 0.5) {
+        _cycleSunTint.copy(_nightColor).lerp(_sunsetColor, dayT * 2);
+        _cycleHemiTint.copy(_targetHemiSky).lerp(_sunsetColor, dayT * 1.1);
+      } else {
+        _cycleSunTint.copy(_sunsetColor).lerp(_dayColor, (dayT - 0.5) * 2);
+        _cycleHemiTint.copy(_sunsetColor).lerp(_dayColor, (dayT - 0.5) * 1.4);
+      }
+      this.keyLight.color.lerp(_cycleSunTint, lerpAlpha);
+      this.keyLight.intensity = THREE.MathUtils.damp(
+        this.keyLight.intensity,
+        1.15 + dayT * 1.45,
+        2.5,
+        delta,
+      );
+      this.hemiLight.color.lerp(_cycleHemiTint, lerpAlpha);
+      this.hemiLight.groundColor.lerp(_targetHemiGround, lerpAlpha);
+      this.hemiLight.intensity = THREE.MathUtils.damp(
+        this.hemiLight.intensity,
+        0.65 + dayT * 0.55,
+        2.5,
+        delta,
+      );
+    } else {
+      this.keyLight.color.lerp(_targetSunColor, lerpAlpha);
+      this.keyLight.intensity = THREE.MathUtils.damp(
+        this.keyLight.intensity,
+        this.targetSunIntensity,
+        3.0,
+        delta,
+      );
+      this.hemiLight.color.lerp(_targetHemiSky, lerpAlpha);
+      this.hemiLight.groundColor.lerp(_targetHemiGround, lerpAlpha);
+      this.hemiLight.intensity = THREE.MathUtils.damp(
+        this.hemiLight.intensity,
+        this.targetHemiIntensity,
+        3.0,
+        delta,
+      );
+    }
+
     this.rimLight.color.lerp(_targetRimColor, lerpAlpha);
     this.rimLight.intensity = THREE.MathUtils.damp(
       this.rimLight.intensity,
@@ -829,12 +960,40 @@ export class DioramaEngine {
       mat.emissiveIntensity = THREE.MathUtils.damp(mat.emissiveIntensity, targetIntensity, 8, delta);
     });
 
-    // 4. Update all Living World Animation Systems
+    // 4. Update all Living World Animation Systems & hydrated GLB behaviors
     this.skyWater.update(delta, elapsed, this.customization.windStrength, energy, isBatterySaver);
     this.windSystem.update(delta, elapsed, isBatterySaver);
     this.fireworksSystem.update(delta, elapsed, energy, isBatterySaver);
     this.birdSystem.update(delta, elapsed, this.customization.windStrength, isBatterySaver);
     this.creatureSystem.update(delta, elapsed, isBatterySaver);
+
+    for (let i = 0; i < this.slowSpinGlbs.length; i += 1) {
+      const item = this.slowSpinGlbs[i];
+      if (!item.obj.visible) continue;
+      item.obj.rotation.y += delta * item.speed * (isBatterySaver ? 0.4 : 1.0);
+      if (item.hoverAmp > 0 && !isBatterySaver) {
+        item.obj.position.y = item.baseY + Math.sin(elapsed * 1.45 + item.phase) * item.hoverAmp;
+      }
+    }
+
+    const pulseEnergy = audioState.isPlaying ? energy * (this.isMastered ? 1.32 : 1.0) : 0.08;
+    for (let i = 0; i < this.audioReactiveGlbs.length; i += 1) {
+      const item = this.audioReactiveGlbs[i];
+      if (!item.obj.visible) continue;
+      const targetScaleY = item.baseScaleY * (1 + pulseEnergy * 0.055);
+      item.obj.scale.y = THREE.MathUtils.damp(item.obj.scale.y, targetScaleY, 9, delta);
+      for (let m = 0; m < item.emissiveMats.length; m += 1) {
+        const entry = item.emissiveMats[m];
+        const targetIntensity = entry.baseIntensity * (0.85 + pulseEnergy * 0.95);
+        entry.mat.emissiveIntensity = THREE.MathUtils.damp(
+          entry.mat.emissiveIntensity,
+          targetIntensity,
+          9,
+          delta,
+        );
+      }
+    }
+
     for (let i = 0; i < this.externalMixers.length; i += 1) {
       this.externalMixers[i].update(delta);
     }
@@ -879,6 +1038,13 @@ export class DioramaEngine {
 
     this.externalMixers.forEach((m) => m.stopAllAction());
     this.externalMixers.length = 0;
+    this.loadedGlbRoots.forEach((root) => {
+      root.parent?.remove(root);
+      disposeGlbObject(root);
+    });
+    this.loadedGlbRoots.length = 0;
+    this.slowSpinGlbs.length = 0;
+    this.audioReactiveGlbs.length = 0;
 
     this.controls.dispose();
     this.skyWater.dispose();

@@ -67,6 +67,12 @@ export function createXoneWebAdapter(
           options.hostAudio?.setContext?.(slug, slot);
           fallbackBridge.setMusicalContext(slug, slot);
         },
+        setRainAmbienceEnabled: (enabled) => {
+          fallbackBridge.setRainAmbienceEnabled(enabled);
+        },
+        playInteractionChime: (kind) => {
+          fallbackBridge.playInteractionChime(kind);
+        },
         getSpectrumBands: (count = 12) =>
           options.hostAudio?.readSpectrum
             ? options.hostAudio.readSpectrum(count)

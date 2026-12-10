@@ -179,6 +179,15 @@ export class FireworksSystem {
     }
   }
 
+  /**
+   * Launches an on-demand celebratory salvo (works in any sky mode, then fades out cleanly).
+   */
+  public launchSalvo(count = 3): void {
+    this.group.visible = true;
+    this.pendingSalvoCount = Math.min(MAX_ROCKETS, this.pendingSalvoCount + Math.max(1, count));
+    this.launchCooldown = Math.min(this.launchCooldown, 0.04);
+  }
+
   private pickRandomHex(): string {
     const palette =
       this.paletteMode === 'festival' ? FESTIVAL_HEX_PALETTE : AURORA_HEX_PALETTE;
@@ -382,22 +391,29 @@ export class FireworksSystem {
     audioEnergy: number,
     isBatterySaver: boolean,
   ): void {
-    if (!this.enabled && this.activeParticleCount === 0 && this.flashLight.intensity < 0.05) {
+    const hasActiveRocket = this.rockets.some((r) => r.active);
+    if (
+      !this.enabled &&
+      this.pendingSalvoCount === 0 &&
+      !hasActiveRocket &&
+      this.activeParticleCount === 0 &&
+      this.flashLight.intensity < 0.05
+    ) {
       if (this.group.visible) {
         this.group.visible = false;
       }
       return;
     }
 
-    // 1. Spawn rockets on cadence while enabled
-    if (this.enabled) {
+    // 1. Spawn rockets on cadence while enabled or while an on-demand salvo is queued
+    if (this.enabled || this.pendingSalvoCount > 0) {
       this.launchCooldown -= delta;
       if (this.launchCooldown <= 0) {
         this.launchRocket();
         if (this.pendingSalvoCount > 0) {
           this.pendingSalvoCount -= 1;
-          this.launchCooldown = 0.34;
-        } else {
+          this.launchCooldown = 0.28;
+        } else if (this.enabled) {
           const baseMin = isBatterySaver ? 1.85 : this.paletteMode === 'festival' ? 0.95 : 1.2;
           const energySpeedup = Math.min(0.35, audioEnergy * 0.45);
           this.launchCooldown = Math.max(0.65, baseMin - energySpeedup + Math.random() * 1.05);

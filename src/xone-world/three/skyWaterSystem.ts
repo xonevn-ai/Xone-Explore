@@ -265,6 +265,8 @@ function createStageBeamsGroup(): {
 export class SkyWaterSystem {
   public readonly group = new THREE.Group();
   public readonly waterMesh: THREE.Mesh;
+  public readonly karstGroup = new THREE.Group();
+  public readonly karstProceduralGroup: THREE.Group;
 
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -273,7 +275,6 @@ export class SkyWaterSystem {
 
   private waterMat: THREE.MeshPhysicalMaterial;
   private waterNormalA: THREE.CanvasTexture;
-  private karstGroup: THREE.Group;
   private stageBeams: {
     group: THREE.Group;
     pivots: THREE.Group[];
@@ -325,7 +326,8 @@ export class SkyWaterSystem {
     this.group.add(this.waterMesh);
 
     // Distant Karst Limestone Mountains (Vịnh Di Sản horizon)
-    this.karstGroup = createKarstMountainsGroup();
+    this.karstProceduralGroup = createKarstMountainsGroup();
+    this.karstGroup.add(this.karstProceduralGroup);
     this.group.add(this.karstGroup);
 
     // Lightweight volumetric stage light cones / warm sunbeams

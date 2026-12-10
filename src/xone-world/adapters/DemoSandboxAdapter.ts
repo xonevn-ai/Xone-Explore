@@ -41,6 +41,9 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
   private masterMakeup: GainNode | null = null;
   private crowdGain: GainNode | null = null;
   private crowdSource: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainAmbienceEnabled = false;
   private analyser: AnalyserNode | null = null;
   private freqBuffer: Uint8Array<ArrayBuffer> | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -185,11 +188,35 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
       crowdSource.start();
       this.crowdSource = crowdSource;
 
+      // Subtle filtered rain ambience channel (only active when weatherMode === 'light_rain' && playing)
+      this.rainGain = ctx.createGain();
+      this.rainGain.gain.value = 0;
+
+      const rainHighpass = ctx.createBiquadFilter();
+      rainHighpass.type = 'highpass';
+      rainHighpass.frequency.value = 780;
+
+      const rainBand = ctx.createBiquadFilter();
+      rainBand.type = 'bandpass';
+      rainBand.frequency.value = 2150;
+      rainBand.Q.value = 0.62;
+
+      const rainSource = ctx.createBufferSource();
+      rainSource.buffer = this.noiseBuffer;
+      rainSource.loop = true;
+      rainSource.connect(rainHighpass);
+      rainHighpass.connect(rainBand);
+      rainBand.connect(this.rainGain);
+      this.rainGain.connect(this.analyser);
+      rainSource.start(0, 1.3);
+      this.rainSource = rainSource;
+
       this.analyser.connect(ctx.destination);
 
       this.applyStemGains(true);
       this.applyMasterChain(true);
       this.applyCrowdLevel(true);
+      this.applyRainLevel(true);
 
       return true;
     } catch {
@@ -270,6 +297,18 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
       this.crowdGain.gain.setValueAtTime(target, now);
     } else {
       this.crowdGain.gain.setTargetAtTime(target, now, 0.08);
+    }
+  }
+
+  private applyRainLevel(immediate = false): void {
+    if (!this.ctx || !this.rainGain) return;
+    const now = this.ctx.currentTime;
+    const target = this.state.isPlaying && this.rainAmbienceEnabled ? 0.24 : 0;
+    this.rainGain.gain.cancelScheduledValues(now);
+    if (immediate) {
+      this.rainGain.gain.setValueAtTime(target, now);
+    } else {
+      this.rainGain.gain.setTargetAtTime(target, now, 0.22);
     }
   }
 
@@ -549,6 +588,7 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
       this.applyStemGains();
       this.applyMasterChain();
       this.applyCrowdLevel();
+      this.applyRainLevel();
       this.startScheduler();
       this.emit();
       return true;
@@ -561,6 +601,7 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
     this.state.isPlaying = false;
     this.stopScheduler();
     this.applyCrowdLevel();
+    this.applyRainLevel();
     this.emit();
   }
 
@@ -620,6 +661,77 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
     this.emit();
   }
 
+  public setRainAmbienceEnabled(enabled: boolean): void {
+    this.rainAmbienceEnabled = enabled;
+    this.applyRainLevel();
+  }
+
+  public playInteractionChime(kind: 'creature' | 'water' | 'fireworks'): void {
+    if (!this.state.isPlaying || !this.ctx || !this.analyser || this.ctx.state !== 'running') {
+      return;
+    }
+    const ctx = this.ctx;
+    const now = ctx.currentTime + 0.01;
+
+    const triggerTone = (
+      freq: number,
+      startTime: number,
+      duration: number,
+      peak: number,
+      type: OscillatorType = 'sine',
+    ) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(kind === 'water' ? 1900 : 4200, startTime);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, startTime);
+      env.gain.linearRampToValueAtTime(peak, startTime + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0005, startTime + duration);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.analyser!);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.03);
+    };
+
+    if (kind === 'water') {
+      // Soft pentatonic droplet harmonic
+      triggerTone(659.25, now, 0.34, 0.085, 'sine');
+      triggerTone(987.77, now + 0.075, 0.42, 0.055, 'sine');
+    } else if (kind === 'creature') {
+      // Crystalline heritage bell duo
+      triggerTone(1046.5, now, 0.46, 0.07, 'triangle');
+      triggerTone(1567.98, now + 0.09, 0.52, 0.06, 'sine');
+    } else {
+      // Celebratory fireworks ascending sparkle chord + airy shimmer
+      triggerTone(783.99, now, 0.36, 0.065, 'triangle');
+      triggerTone(1174.66, now + 0.08, 0.44, 0.06, 'sine');
+      triggerTone(1567.98, now + 0.16, 0.58, 0.055, 'sine');
+
+      if (this.noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(4200, now);
+        const shimmerGain = ctx.createGain();
+        shimmerGain.gain.setValueAtTime(0.0001, now);
+        shimmerGain.gain.linearRampToValueAtTime(0.11, now + 0.04);
+        shimmerGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+        src.connect(hp);
+        hp.connect(shimmerGain);
+        shimmerGain.connect(this.analyser);
+        src.start(now, Math.random() * 1.5, 0.52);
+      }
+    }
+  }
+
   public getSpectrumBands(bandCount = 12): number[] {
     const bands = new Array<number>(bandCount).fill(0);
     if (this.state.isPlaying && this.analyser && this.freqBuffer) {
@@ -673,6 +785,8 @@ export class DemoSandboxAdapter implements ShowcaseAudioBridge {
     try {
       this.crowdSource?.stop();
       this.crowdSource?.disconnect();
+      this.rainSource?.stop();
+      this.rainSource?.disconnect();
     } catch {
       // Ignore already-stopped source
     }

@@ -77,6 +77,7 @@ export interface WorldCustomizationState {
   stageBeamsEnabled: boolean;
   waterAnimationEnabled: boolean;
   autoRotateEnabled: boolean;
+  dayNightCycleEnabled: boolean;
 }
 
 export interface SceneInteractionToast {
@@ -113,6 +114,8 @@ export interface ShowcaseAudioBridge {
   setMastered(enabled: boolean): void;
   setCrowdNoiseLevel(level: number): void;
   setMusicalContext(industrySlug: B2bIndustrySlug, timeOfDay: TimeOfDaySlot): void;
+  setRainAmbienceEnabled?(enabled: boolean): void;
+  playInteractionChime?(kind: 'creature' | 'water' | 'fireworks'): void;
   getSpectrumBands(bandCount?: number): number[];
   getState(): AudioBridgeState;
   subscribe(listener: (state: AudioBridgeState) => void): () => void;
@@ -139,6 +142,7 @@ export enum ShowcaseTelemetryEvent {
   CREATURE_INTERACTED = 'CREATURE_INTERACTED',
   SNAPSHOT_CAPTURED = 'SNAPSHOT_CAPTURED',
   CAMERA_PRESET_CHANGED = 'CAMERA_PRESET_CHANGED',
+  FIREWORKS_LAUNCHED = 'FIREWORKS_LAUNCHED',
 }
 
 export interface TelemetryPayload {

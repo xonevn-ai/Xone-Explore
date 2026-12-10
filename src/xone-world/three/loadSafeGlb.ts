@@ -62,6 +62,60 @@ export function fitAndGroundObject(
 }
 
 /**
+ * Enhances PBR material response for studio/sky IBL lighting on loaded GLB models.
+ */
+export function enhanceGlbMaterials(root: THREE.Object3D, envMapIntensity = 1.25): void {
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (let i = 0; i < mats.length; i += 1) {
+      const mat = mats[i];
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, envMapIntensity);
+        mat.needsUpdate = true;
+      }
+    }
+  });
+}
+
+/**
+ * Recursively disposes geometries, materials, and attached textures of a loaded GLB subtree.
+ */
+export function disposeGlbObject(root: THREE.Object3D): void {
+  const disposedTextures = new Set<THREE.Texture>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line)) {
+      return;
+    }
+    if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+      obj.geometry.dispose();
+      disposedGeos.add(obj.geometry);
+    }
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (let i = 0; i < mats.length; i += 1) {
+      const mat = mats[i];
+      if (!mat || disposedMaterials.has(mat)) continue;
+      for (const value of Object.values(mat)) {
+        if (value && typeof value === 'object' && 'isTexture' in value) {
+          const tex = value as THREE.Texture;
+          if (!disposedTextures.has(tex)) {
+            tex.dispose();
+            disposedTextures.add(tex);
+          }
+        }
+      }
+      mat.dispose();
+      disposedMaterials.add(mat);
+    }
+  });
+}
+
+/**
  * Loads an optional GLB asset from assetBaseUrl with MeshoptDecoder and optional DRACOLoader.
  * Returns null silently when assetBaseUrl is omitted or when the asset fails/404s,
  * allowing procedural 3D diorama meshes to render cleanly without runtime errors.

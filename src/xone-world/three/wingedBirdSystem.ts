@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CreaturePackId, SceneInteractionToast } from '../core/types';
+import { disposeGlbObject, enhanceGlbMaterials, fitAndGroundObject } from './loadSafeGlb';
 
 interface ArticulatedBirdRig {
   id: string;
@@ -164,6 +165,8 @@ export class WingedBirdSystem {
   public readonly clickTargets: THREE.Mesh[] = [];
 
   private birds: ArticulatedBirdRig[] = [];
+  private perchedGlbRoots: Array<{ root: THREE.Object3D; species: 'lac' | 'phoenix' }> = [];
+  private currentPack: CreaturePackId = 'all';
 
   constructor() {
     // 4 Golden Lac Birds circling peacefully over Bến Trống Đồng & the central archipelago
@@ -226,6 +229,7 @@ export class WingedBirdSystem {
   }
 
   public setCreaturePack(pack: CreaturePackId): void {
+    this.currentPack = pack;
     const showLac = pack === 'all' || pack === 'lac_koi';
     const showPhoenix = pack === 'all' || pack === 'phoenix_qilin';
 
@@ -233,27 +237,66 @@ export class WingedBirdSystem {
       const b = this.birds[i];
       b.root.visible = b.species === 'lac' ? showLac : showPhoenix;
     }
+    for (let i = 0; i < this.perchedGlbRoots.length; i += 1) {
+      const p = this.perchedGlbRoots[i];
+      p.root.visible = p.species === 'lac' ? showLac : showPhoenix;
+    }
   }
 
   public attachRiggedGlb(
     slotId: string,
     glbScene: THREE.Group,
     animations: THREE.AnimationClip[],
+    targetHeight = 0.9,
+    heritageParent?: THREE.Group,
   ): void {
-    const targetSpecies = slotId === 'creature_phoenix' ? 'phoenix' : 'lac';
-    const target = this.birds.find((b) => b.species === targetSpecies && !b.glbScene);
-    if (!target) return;
+    const targetSpecies: 'lac' | 'phoenix' = slotId === 'creature_phoenix' ? 'phoenix' : 'lac';
+    enhanceGlbMaterials(glbScene, 1.25);
 
-    target.bodyGroup.visible = false;
-    target.glbScene = glbScene;
-    target.root.add(glbScene);
-
+    // Only replace an airborne flying bird if the GLB actually carries flapping animations.
+    // Otherwise mount 2 graceful perched copies on the Heritage shore terrace so airborne birds stay flapping!
     if (animations.length > 0) {
+      const target = this.birds.find((b) => b.species === targetSpecies && !b.glbScene);
+      if (!target) {
+        disposeGlbObject(glbScene);
+        return;
+      }
+
+      fitAndGroundObject(glbScene, targetHeight, 0);
+      target.bodyGroup.visible = false;
+      target.glbScene = glbScene;
+      target.root.add(glbScene);
+
       const mixer = new THREE.AnimationMixer(glbScene);
       const action = mixer.clipAction(animations[0]);
       action.play();
       target.mixer = mixer;
+      return;
     }
+
+    const parent = heritageParent ?? this.group;
+    const showThisSpecies =
+      targetSpecies === 'lac'
+        ? this.currentPack === 'all' || this.currentPack === 'lac_koi'
+        : this.currentPack === 'all' || this.currentPack === 'phoenix_qilin';
+
+    const perchedSpots: Array<{ pos: [number, number, number]; rotY: number; heightMult: number }> = [
+      { pos: [-1.55, 0.24, 1.42], rotY: 0.65, heightMult: 1.0 },
+      { pos: [1.82, 0.24, 0.72], rotY: -0.85, heightMult: 0.88 },
+    ];
+
+    perchedSpots.forEach((spot, idx) => {
+      const instance = idx === 0 ? glbScene : glbScene.clone(true);
+      const wrapper = new THREE.Group();
+      wrapper.name = `perched_${slotId}_${idx}`;
+      fitAndGroundObject(instance, targetHeight * spot.heightMult, 0);
+      wrapper.add(instance);
+      wrapper.position.set(spot.pos[0], spot.pos[1], spot.pos[2]);
+      wrapper.rotation.y = spot.rotY;
+      wrapper.visible = showThisSpecies;
+      parent.add(wrapper);
+      this.perchedGlbRoots.push({ root: wrapper, species: targetSpecies });
+    });
   }
 
   public triggerInteraction(birdId: string): SceneInteractionToast | null {
@@ -346,7 +389,17 @@ export class WingedBirdSystem {
   }
 
   public dispose(): void {
-    this.birds.forEach((b) => b.mixer?.stopAllAction());
+    this.birds.forEach((b) => {
+      b.mixer?.stopAllAction();
+      if (b.glbScene) {
+        disposeGlbObject(b.glbScene);
+      }
+    });
+    this.perchedGlbRoots.forEach((p) => {
+      p.root.parent?.remove(p.root);
+      disposeGlbObject(p.root);
+    });
+    this.perchedGlbRoots.length = 0;
     this.birds.length = 0;
     this.clickTargets.length = 0;
     this.group.traverse((obj) => {

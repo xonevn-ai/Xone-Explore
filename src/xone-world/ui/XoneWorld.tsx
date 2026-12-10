@@ -28,8 +28,11 @@ import {
   DEFAULT_WORLD_CUSTOMIZATION,
   SKY_PRESET_MAP,
   SPACE_THEMES,
+  loadExplorePrefs,
   mapIndustryToB2bVariant,
   mapTimeOfDayToSkyPreset,
+  saveExplorePrefs,
+  type QuickMoodPreset,
 } from '../core/worldPresets';
 import { ZONE_MAP } from '../core/xoneCatalog';
 import { DioramaEngine } from '../three/DioramaEngine';
@@ -79,14 +82,22 @@ export function XoneWorld({
     typeof window !== 'undefined' ? window.innerWidth > 640 : true,
   );
   const [customizerOpen, setCustomizerOpen] = useState<boolean>(false);
-  const [customization, setCustomization] = useState<WorldCustomizationState>(
-    DEFAULT_WORLD_CUSTOMIZATION,
-  );
+  const [customization, setCustomization] = useState<WorldCustomizationState>(() => {
+    const saved = loadExplorePrefs();
+    return {
+      ...DEFAULT_WORLD_CUSTOMIZATION,
+      ...(saved.skyPreset ? { skyPreset: saved.skyPreset } : {}),
+      ...(saved.spaceTheme ? { spaceTheme: saved.spaceTheme } : {}),
+      ...(typeof saved.bloomEnabled === 'boolean' ? { bloomEnabled: saved.bloomEnabled } : {}),
+    };
+  });
+  const initialCustomizationRef = useRef<WorldCustomizationState>(customization);
   const [activeCameraAngle, setActiveCameraAngle] =
     useState<CameraAnglePresetId | null>('flycam_overview');
   const [interactionToast, setInteractionToast] = useState<SceneInteractionToast | null>(null);
 
-  const [perfMode, setPerfMode] = useState<PerfMode>('auto');
+  const [perfMode, setPerfMode] = useState<PerfMode>(() => loadExplorePrefs().perfMode ?? 'auto');
+  const initialPerfModeRef = useRef<PerfMode>(perfMode);
   const [isRecordingMode, setIsRecordingMode] = useState(false);
   const [isTourRunning, setIsTourRunning] = useState(false);
   const [isQuizOpen, setIsQuizOpen] = useState(false);
@@ -151,11 +162,14 @@ export function XoneWorld({
         audioBridge,
         assetBaseUrl,
         initialZone,
-        initialCustomization: DEFAULT_WORLD_CUSTOMIZATION,
+        initialCustomization: initialCustomizationRef.current,
         onZoneSelect: (zone) => {
           setActiveZone(zone);
           setActiveCameraAngle(null);
           setDrawerOpen(true);
+          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+            setCustomizerOpen(false);
+          }
           emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
         },
         onZoneHover: (zone) => {
@@ -179,6 +193,10 @@ export function XoneWorld({
       };
     }
 
+    if (initialPerfModeRef.current !== 'auto') {
+      engine.setPerfMode(initialPerfModeRef.current);
+    }
+
     setWebglUnavailable(false);
     engineRef.current = engine;
 
@@ -190,8 +208,39 @@ export function XoneWorld({
     };
   }, [audioBridge, assetBaseUrl, initialZone, emitTelemetry, showToast]);
 
-  // Keyboard shortcut: Escape exits recording mode, modals, or customizer
+  // Persist non-PII visual preferences safely in localStorage
   useEffect(() => {
+    saveExplorePrefs({
+      skyPreset: customization.skyPreset,
+      spaceTheme: customization.spaceTheme,
+      bloomEnabled: customization.bloomEnabled,
+      perfMode,
+    });
+  }, [customization.skyPreset, customization.spaceTheme, customization.bloomEnabled, perfMode]);
+
+  // Sync subtle Web Audio rain ambience layer with active weather mode
+  useEffect(() => {
+    audioBridge.setRainAmbienceEnabled?.(customization.weatherMode === 'light_rain');
+  }, [audioBridge, customization.weatherMode]);
+
+  // Global keyboard shortcuts (Escape, 1-5 zones, Space audio, F fireworks, R reset camera, H clean recording)
+  const shortcutHandlersRef = useRef<{
+    selectZone: (z: ZoneId) => void;
+    toggleAudio: () => void;
+    launchFireworks: () => void;
+    resetCamera: () => void;
+    toggleRecording: () => void;
+  }>({
+    selectZone: () => {},
+    toggleAudio: () => {},
+    launchFireworks: () => {},
+    resetCamera: () => {},
+    toggleRecording: () => {},
+  });
+
+  useEffect(() => {
+    const ZONE_KEYS: ZoneId[] = ['hub', 'b2b_spaces', 'audio_studio', 'ai_market', 'ben_trong_dong'];
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (navPreview) setNavPreview(null);
@@ -203,8 +252,51 @@ export function XoneWorld({
         } else if (customizerOpen) {
           setCustomizerOpen(false);
         }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      // Do not hijack keys while a modal dialog is open
+      if (navPreview || sharePersona || isQuizOpen) return;
+
+      if (e.key >= '1' && e.key <= '5') {
+        const zone = ZONE_KEYS[Number(e.key) - 1];
+        if (zone) {
+          shortcutHandlersRef.current.selectZone(zone);
+        }
+        return;
+      }
+
+      if (e.code === 'Space') {
+        // Avoid double-triggering focused buttons
+        if (target?.tagName === 'BUTTON' || target?.tagName === 'A') return;
+        e.preventDefault();
+        shortcutHandlersRef.current.toggleAudio();
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'f') {
+        shortcutHandlersRef.current.launchFireworks();
+      } else if (lower === 'r') {
+        shortcutHandlersRef.current.resetCamera();
+      } else if (lower === 'h') {
+        shortcutHandlersRef.current.toggleRecording();
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [navPreview, sharePersona, isQuizOpen, isRecordingMode, customizerOpen]);
@@ -214,11 +306,34 @@ export function XoneWorld({
       setActiveZone(zone);
       setActiveCameraAngle(null);
       setDrawerOpen(true);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setCustomizerOpen(false);
+      }
       engineRef.current?.flyToZone(zone);
       emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
     },
     [emitTelemetry],
   );
+
+  const handleToggleCustomizer = useCallback(() => {
+    setCustomizerOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setDrawerOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleDrawer = useCallback(() => {
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setCustomizerOpen(false);
+      }
+      return next;
+    });
+  }, []);
 
   const handleResetCamera = useCallback(() => {
     setActiveZone('hub');
@@ -237,6 +352,42 @@ export function XoneWorld({
       emitTelemetry(ShowcaseTelemetryEvent.WORLD_CUSTOMIZED, activeZone, firstKey);
     },
     [activeZone, emitTelemetry],
+  );
+
+  const handleLaunchFireworks = useCallback(() => {
+    engineRef.current?.triggerFireworksSalvo(3);
+    audioBridge.playInteractionChime?.('fireworks');
+    emitTelemetry(ShowcaseTelemetryEvent.FIREWORKS_LAUNCHED, activeZone);
+    showToast({
+      id: `fireworks-${Date.now()}`,
+      title: 'Pháo hoa XONE 3D',
+      message: 'Loạt pháo hoa rực sáng trên bầu trời Vịnh Di Sản!',
+      accent: 'gold',
+    });
+  }, [audioBridge, activeZone, emitTelemetry, showToast]);
+
+  const handleApplyQuickMood = useCallback(
+    (preset: QuickMoodPreset) => {
+      setCustomization((prev) => {
+        const next: WorldCustomizationState = { ...prev, ...preset.patch };
+        engineRef.current?.applyCustomization(next);
+        return next;
+      });
+      if (preset.triggerFireworks) {
+        engineRef.current?.triggerFireworksSalvo(3);
+        audioBridge.playInteractionChime?.('fireworks');
+      }
+      emitTelemetry(ShowcaseTelemetryEvent.WORLD_CUSTOMIZED, activeZone, preset.id);
+      showToast({
+        id: `mood-${preset.id}-${Date.now()}`,
+        title: `Đã bật: ${preset.label}`,
+        message: preset.triggerFireworks
+          ? 'Bối cảnh bầu trời, ánh sáng và pháo hoa 3D đã được đồng bộ.'
+          : 'Bối cảnh bầu trời, không gian và thời tiết đã được chuyển mượt mà.',
+        accent: preset.triggerFireworks ? 'gold' : 'emerald',
+      });
+    },
+    [audioBridge, activeZone, emitTelemetry, showToast],
   );
 
   const handleResetCustomization = useCallback(() => {
@@ -453,6 +604,16 @@ export function XoneWorld({
     [activeZone, emitTelemetry],
   );
 
+  shortcutHandlersRef.current = {
+    selectZone: handleSelectZone,
+    toggleAudio: () => {
+      void handleToggleAudio();
+    },
+    launchFireworks: handleLaunchFireworks,
+    resetCamera: handleResetCamera,
+    toggleRecording: handleToggleRecordingMode,
+  };
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#070d16] select-none">
       {/* Dedicated isolated WebGL canvas container */}
@@ -586,7 +747,7 @@ export function XoneWorld({
             currentBpm={audioState.currentBpm}
             onToggleAudio={handleToggleAudio}
             onToggleTour={handleToggleTour}
-            onToggleCustomizer={() => setCustomizerOpen((prev) => !prev)}
+            onToggleCustomizer={handleToggleCustomizer}
             onToggleRecordingMode={handleToggleRecordingMode}
             onOpenQuiz={() => setIsQuizOpen(true)}
             onOpenShareCard={() => setSharePersona(lastPersona)}
@@ -601,6 +762,8 @@ export function XoneWorld({
             perfMode={perfMode}
             onClose={() => setCustomizerOpen(false)}
             onUpdateCustomization={handleUpdateCustomization}
+            onApplyQuickMood={handleApplyQuickMood}
+            onLaunchFireworks={handleLaunchFireworks}
             onResetCustomization={handleResetCustomization}
             onSelectCameraAngle={handleSelectCameraAngle}
             onPerfModeChange={handlePerfModeChange}
@@ -683,7 +846,7 @@ export function XoneWorld({
             activeZone={activeZone}
             drawerOpen={drawerOpen}
             onSelectZone={handleSelectZone}
-            onToggleDrawer={() => setDrawerOpen((prev) => !prev)}
+            onToggleDrawer={handleToggleDrawer}
           />
         </>
       )}

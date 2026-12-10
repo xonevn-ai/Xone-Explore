@@ -5,6 +5,7 @@ import type {
   CreaturePackId,
   HeritageVariantId,
   HubVariantId,
+  PerfMode,
   SkyPresetId,
   SpaceThemeId,
   TimeOfDaySlot,
@@ -255,6 +256,72 @@ export const CAMERA_ANGLE_PRESETS: Array<{
   { id: 'island_walk', label: 'Dạo bước trên đảo', caption: 'Góc mắt người đi dạo giữa các phân khu' },
 ];
 
+export interface QuickMoodPreset {
+  id: 'hoang_hon_di_san' | 'dem_concert_xone' | 'sang_cafe_yen_binh' | 'le_hoi_den_troi';
+  label: string;
+  swatchHex: string;
+  patch: Partial<WorldCustomizationState>;
+  triggerFireworks?: boolean;
+}
+
+export const QUICK_MOOD_PRESETS: QuickMoodPreset[] = [
+  {
+    id: 'hoang_hon_di_san',
+    label: 'Hoàng Hôn Di Sản',
+    swatchHex: '#f59e0b',
+    patch: {
+      skyPreset: 'dong_son_sunset',
+      spaceTheme: 'heritage_bay',
+      heritageVariant: 'drum_stilt_house',
+      weatherMode: 'fireflies',
+      bloomEnabled: true,
+      dayNightCycleEnabled: false,
+    },
+  },
+  {
+    id: 'dem_concert_xone',
+    label: 'Đêm Concert XONE',
+    swatchHex: '#10b981',
+    patch: {
+      skyPreset: 'xone_aurora_night',
+      spaceTheme: 'concert_arena',
+      hubVariant: 'x_gate_vinyl',
+      weatherMode: 'clear',
+      stageBeamsEnabled: true,
+      bloomEnabled: true,
+      dayNightCycleEnabled: false,
+    },
+    triggerFireworks: true,
+  },
+  {
+    id: 'sang_cafe_yen_binh',
+    label: 'Sáng Cafe Yên Bình',
+    swatchHex: '#f9a8d4',
+    patch: {
+      skyPreset: 'misty_dawn',
+      spaceTheme: 'tropical_garden',
+      b2bVariant: 'cafe_acoustic',
+      weatherMode: 'petals',
+      windStrength: 0.4,
+      dayNightCycleEnabled: false,
+    },
+  },
+  {
+    id: 'le_hoi_den_troi',
+    label: 'Lễ Hội Đèn Trời',
+    swatchHex: '#facc15',
+    patch: {
+      skyPreset: 'sky_lantern_festival',
+      spaceTheme: 'heritage_bay',
+      heritageVariant: 'lantern_dragon_festival',
+      weatherMode: 'fireflies',
+      bloomEnabled: true,
+      dayNightCycleEnabled: false,
+    },
+    triggerFireworks: true,
+  },
+];
+
 export const DEFAULT_WORLD_CUSTOMIZATION: WorldCustomizationState = {
   skyPreset: 'dong_son_sunset',
   weatherMode: 'fireflies',
@@ -268,7 +335,61 @@ export const DEFAULT_WORLD_CUSTOMIZATION: WorldCustomizationState = {
   stageBeamsEnabled: true,
   waterAnimationEnabled: true,
   autoRotateEnabled: true,
+  dayNightCycleEnabled: false,
 };
+
+export const EXPLORE_PREFS_STORAGE_KEY = 'xone_explore_prefs_v2';
+
+export interface PersistedExplorePrefs {
+  skyPreset?: SkyPresetId;
+  spaceTheme?: SpaceThemeId;
+  bloomEnabled?: boolean;
+  perfMode?: PerfMode;
+}
+
+const VALID_SKY_IDS = new Set<string>(SKY_PRESETS.map((s) => s.id));
+const VALID_SPACE_IDS = new Set<string>(SPACE_THEMES.map((s) => s.id));
+const VALID_PERF_MODES = new Set<string>(['auto', 'high', 'battery_saver']);
+
+export function loadExplorePrefs(): PersistedExplorePrefs {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(EXPLORE_PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const prefs: PersistedExplorePrefs = {};
+    if (typeof parsed.skyPreset === 'string' && VALID_SKY_IDS.has(parsed.skyPreset)) {
+      prefs.skyPreset = parsed.skyPreset as SkyPresetId;
+    }
+    if (typeof parsed.spaceTheme === 'string' && VALID_SPACE_IDS.has(parsed.spaceTheme)) {
+      prefs.spaceTheme = parsed.spaceTheme as SpaceThemeId;
+    }
+    if (typeof parsed.bloomEnabled === 'boolean') {
+      prefs.bloomEnabled = parsed.bloomEnabled;
+    }
+    if (typeof parsed.perfMode === 'string' && VALID_PERF_MODES.has(parsed.perfMode)) {
+      prefs.perfMode = parsed.perfMode as PerfMode;
+    }
+    return prefs;
+  } catch {
+    return {};
+  }
+}
+
+export function saveExplorePrefs(prefs: PersistedExplorePrefs): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const safePayload: PersistedExplorePrefs = {
+      skyPreset: prefs.skyPreset,
+      spaceTheme: prefs.spaceTheme,
+      bloomEnabled: prefs.bloomEnabled,
+      perfMode: prefs.perfMode,
+    };
+    window.localStorage.setItem(EXPLORE_PREFS_STORAGE_KEY, JSON.stringify(safePayload));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
 
 export function mapIndustryToB2bVariant(slug: B2bIndustrySlug): B2bVariantId {
   switch (slug) {

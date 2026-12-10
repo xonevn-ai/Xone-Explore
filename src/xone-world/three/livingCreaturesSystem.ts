@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CreaturePackId, SceneInteractionToast } from '../core/types';
-import { fitAndGroundObject } from './loadSafeGlb';
+import { disposeGlbObject, enhanceGlbMaterials, fitAndGroundObject } from './loadSafeGlb';
 
 type CreatureState = 'idle_breathe' | 'look_around' | 'gentle_action' | 'happy_reaction';
 
@@ -33,6 +33,7 @@ interface GuardianCreatureRig {
   toastTitle: string;
   toastMessage: string;
   mixer?: THREE.AnimationMixer;
+  glbScene?: THREE.Group;
 }
 
 interface ButterflyRig {
@@ -550,12 +551,20 @@ export class LivingCreaturesSystem {
     slotId: string,
     glbScene: THREE.Group,
     animations: THREE.AnimationClip[],
+    targetHeight?: number,
   ): void {
     const guardian = this.guardians.find((g) => g.slotId === slotId);
-    if (!guardian) return;
+    if (!guardian) {
+      disposeGlbObject(glbScene);
+      return;
+    }
 
-    fitAndGroundObject(glbScene, slotId === 'creature_sacred_turtle' ? 0.72 : 1.35, 0);
+    const desiredHeight = targetHeight ?? (slotId === 'creature_sacred_turtle' ? 0.72 : 1.35);
+    fitAndGroundObject(glbScene, desiredHeight, 0);
+    enhanceGlbMaterials(glbScene, 1.25);
+
     guardian.proceduralBody.visible = false;
+    guardian.glbScene = glbScene;
     guardian.root.add(glbScene);
 
     if (animations.length > 0) {
@@ -733,7 +742,12 @@ export class LivingCreaturesSystem {
   }
 
   public dispose(): void {
-    this.guardians.forEach((g) => g.mixer?.stopAllAction());
+    this.guardians.forEach((g) => {
+      g.mixer?.stopAllAction();
+      if (g.glbScene) {
+        disposeGlbObject(g.glbScene);
+      }
+    });
     this.guardians.length = 0;
     this.koiList.length = 0;
     this.butterflies.length = 0;

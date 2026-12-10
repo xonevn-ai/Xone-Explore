@@ -4,11 +4,14 @@ import {
   CloudSun,
   Compass,
   Download,
+  Flame,
   Gauge,
+  Keyboard,
   Layers,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  SunMoon,
   Wind,
   X,
 } from 'lucide-react';
@@ -24,9 +27,11 @@ import {
   DEFAULT_WORLD_CUSTOMIZATION,
   HERITAGE_VARIANTS,
   HUB_VARIANTS,
+  QUICK_MOOD_PRESETS,
   SKY_PRESETS,
   SPACE_THEMES,
   WEATHER_MODES,
+  type QuickMoodPreset,
 } from '../core/worldPresets';
 
 type CustomizerTab = 'sky' | 'space' | 'objects' | 'camera';
@@ -38,6 +43,8 @@ interface WorldCustomizerDrawerProps {
   perfMode: PerfMode;
   onClose: () => void;
   onUpdateCustomization: (patch: Partial<WorldCustomizationState>) => void;
+  onApplyQuickMood: (preset: QuickMoodPreset) => void;
+  onLaunchFireworks: () => void;
   onResetCustomization: () => void;
   onSelectCameraAngle: (angleId: CameraAnglePresetId) => void;
   onPerfModeChange: (mode: PerfMode) => void;
@@ -64,6 +71,8 @@ export function WorldCustomizerDrawer({
   perfMode,
   onClose,
   onUpdateCustomization,
+  onApplyQuickMood,
+  onLaunchFireworks,
   onResetCustomization,
   onSelectCameraAngle,
   onPerfModeChange,
@@ -86,7 +95,8 @@ export function WorldCustomizerDrawer({
     customization.bloomEnabled === DEFAULT_WORLD_CUSTOMIZATION.bloomEnabled &&
     customization.stageBeamsEnabled === DEFAULT_WORLD_CUSTOMIZATION.stageBeamsEnabled &&
     customization.waterAnimationEnabled === DEFAULT_WORLD_CUSTOMIZATION.waterAnimationEnabled &&
-    customization.autoRotateEnabled === DEFAULT_WORLD_CUSTOMIZATION.autoRotateEnabled;
+    customization.autoRotateEnabled === DEFAULT_WORLD_CUSTOMIZATION.autoRotateEnabled &&
+    customization.dayNightCycleEnabled === DEFAULT_WORLD_CUSTOMIZATION.dayNightCycleEnabled;
 
   return (
     <aside
@@ -115,6 +125,42 @@ export function WorldCustomizerDrawer({
         >
           <X className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Quick 1-Tap Scene Mood Presets */}
+      <div className="border-b border-slate-800/80 bg-[#08101c]/80 px-3.5 py-2.5">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Chủ đề nhanh 1 chạm
+          </span>
+          <span className="font-mono-num text-[10px] text-emerald-400">4 bối cảnh</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {QUICK_MOOD_PRESETS.map((preset) => {
+            const isActive =
+              customization.skyPreset === preset.patch.skyPreset &&
+              customization.spaceTheme === preset.patch.spaceTheme;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onApplyQuickMood(preset)}
+                className={`flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                  isActive
+                    ? 'border-emerald-400/65 bg-emerald-500/18 text-white'
+                    : 'border-slate-800/90 bg-slate-900/65 text-slate-300 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30"
+                  style={{ backgroundColor: preset.swatchHex }}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{preset.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 4 Tabs */}
@@ -249,6 +295,47 @@ export function WorldCustomizerDrawer({
                 <span>Gió nhẹ</span>
                 <span>Gió vịnh mạnh</span>
               </div>
+            </section>
+
+            <section>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={customization.dayNightCycleEnabled}
+                onClick={() =>
+                  onUpdateCustomization({
+                    dayNightCycleEnabled: !customization.dayNightCycleEnabled,
+                  })
+                }
+                className="flex w-full min-h-[48px] items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-900/55 px-3 py-2 text-left transition-colors hover:border-slate-700 focus-visible:outline-2 focus-visible:outline-emerald-400"
+              >
+                <span className="flex min-w-0 items-start gap-2">
+                  <SunMoon className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-100">
+                      Tự chuyển ngày–đêm
+                    </span>
+                    <span className="block text-[10px] text-slate-400">
+                      Quỹ đạo mặt trời và sắc độ ánh sáng dịch chuyển êm ái
+                    </span>
+                  </span>
+                </span>
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                    customization.dayNightCycleEnabled
+                      ? 'border-amber-300/70 bg-amber-400/35'
+                      : 'border-slate-700 bg-slate-800'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                      customization.dayNightCycleEnabled
+                        ? 'translate-x-4 bg-amber-300'
+                        : 'translate-x-0.5 bg-slate-400'
+                    }`}
+                  />
+                </span>
+              </button>
             </section>
           </>
         )}
@@ -532,6 +619,37 @@ export function WorldCustomizerDrawer({
                     </button>
                   );
                 })}
+              </div>
+            </section>
+
+            {/* Manual Celebratory Fireworks Trigger */}
+            <section className="space-y-2">
+              <button
+                type="button"
+                onClick={onLaunchFireworks}
+                className="flex w-full min-h-[46px] items-center justify-between gap-2 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-2 text-left text-xs font-bold text-amber-200 transition-colors hover:border-amber-300/75 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-amber-300"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Flame className="h-4 w-4 shrink-0 text-amber-300" />
+                  <span>Bắn pháo hoa 3D ngay</span>
+                </span>
+                <span className="rounded border border-amber-300/35 bg-amber-400/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-amber-200">
+                  Phím F
+                </span>
+              </button>
+
+              <div className="rounded-xl border border-slate-800/80 bg-[#070d16]/75 px-3 py-2 text-[10px] leading-relaxed text-slate-400">
+                <div className="mb-1 flex items-center gap-1.5 font-semibold text-slate-300">
+                  <Keyboard className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Phím tắt nhanh</span>
+                </div>
+                <p>
+                  <span className="font-mono-num text-emerald-300">1–5</span> Phân khu ·{' '}
+                  <span className="font-mono-num text-emerald-300">Space</span> Nhạc ·{' '}
+                  <span className="font-mono-num text-emerald-300">F</span> Pháo hoa ·{' '}
+                  <span className="font-mono-num text-emerald-300">R</span> Toàn cảnh ·{' '}
+                  <span className="font-mono-num text-emerald-300">H</span> Quay video
+                </p>
               </div>
             </section>
           </>

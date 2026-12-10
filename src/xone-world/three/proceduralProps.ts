@@ -8,12 +8,21 @@ import type {
 } from '../core/types';
 import type { FoliageWindSystem } from './foliageWindSystem';
 
+export interface SlotMountTarget {
+  container: THREE.Group;
+  placeholder?: THREE.Object3D;
+  localPosition?: [number, number, number];
+  localRotationY?: number;
+}
+
 export interface ProceduralDioramaHandles {
   islandGroup: THREE.Group;
+  heritageGroup: THREE.Group;
   hitTargets: THREE.Mesh[];
   zoneRings: Record<ZoneId, THREE.Mesh>;
   zoneAnchors: Record<ZoneId, THREE.Vector3>;
   placeholderSlots: Partial<Record<string, THREE.Object3D>>;
+  slotMountMap: Record<string, SlotMountTarget>;
   // Hub animated elements & variants
   hubVariants: Record<HubVariantId, THREE.Group>;
   hubWaveRings: THREE.Mesh[];
@@ -514,6 +523,7 @@ export function buildProceduralDiorama(
   const hitTargets: THREE.Mesh[] = [];
   const textures: THREE.Texture[] = [];
   const placeholderSlots: Partial<Record<string, THREE.Object3D>> = {};
+  const slotMountMap: Record<string, SlotMountTarget> = {};
 
   const terraceTex = createStoneTerraceTexture(maxAnisotropy);
   const woodTex = createWoodSlatsTexture(maxAnisotropy);
@@ -792,6 +802,7 @@ export function buildProceduralDiorama(
 
   // Hub Variant A: X-Gate Arch & Vinyl Turntable
   const hubVarXGate = new THREE.Group();
+  const hubXGateProcedural = new THREE.Group();
   const archLeft = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.3, 0.24), darkBasaltMat);
   archLeft.position.set(-0.72, 2.05, -0.58);
   archLeft.rotation.z = -0.34;
@@ -802,8 +813,10 @@ export function buildProceduralDiorama(
   archRight.castShadow = true;
   const archHalo = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.04, 12, 48), brushedBrassMat);
   archHalo.position.set(0, 2.25, -0.55);
-  hubVarXGate.add(archLeft, archRight, archHalo);
+  hubXGateProcedural.add(archLeft, archRight, archHalo);
+  hubVarXGate.add(hubXGateProcedural);
 
+  const hubVinylProcedural = new THREE.Group();
   const hubVinylDisc = new THREE.Group();
   hubVinylDisc.position.set(0, 0.88, 0.42);
   const deckPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.3, 0.14, 36), darkBasaltMat);
@@ -814,7 +827,7 @@ export function buildProceduralDiorama(
   );
   vinylMesh.castShadow = true;
   hubVinylDisc.add(vinylMesh);
-  hubVarXGate.add(deckPlinth, hubVinylDisc);
+  hubVinylProcedural.add(deckPlinth, hubVinylDisc);
 
   // Brass tonearm
   const armBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.3, 12), brushedBrassMat);
@@ -823,13 +836,40 @@ export function buildProceduralDiorama(
   armRod.rotation.z = Math.PI / 2.2;
   armRod.rotation.y = 0.52;
   armRod.position.set(0.78, 0.98, 0.58);
-  hubVarXGate.add(armBase, armRod);
+  hubVinylProcedural.add(armBase, armRod);
+  hubVarXGate.add(hubVinylProcedural);
   hubGroup.add(hubVarXGate);
-  placeholderSlots.hub_x_gate = hubVarXGate;
+  placeholderSlots.hub_x_gate = hubXGateProcedural;
+  placeholderSlots.hub_vinyl_turntable = hubVinylProcedural;
+
+  slotMountMap.hub_podium = {
+    container: hubGroup,
+    placeholder: hubPodium,
+    localPosition: [0, 0, 0],
+    localRotationY: 0,
+  };
+  slotMountMap.hub_x_gate = {
+    container: hubVarXGate,
+    placeholder: hubXGateProcedural,
+    localPosition: [0, 0.52, -0.6],
+    localRotationY: 0,
+  };
+  slotMountMap.hub_neon_sign = {
+    container: hubVarXGate,
+    localPosition: [0, 2.75, -0.62],
+    localRotationY: 0,
+  };
+  slotMountMap.hub_vinyl_turntable = {
+    container: hubVarXGate,
+    placeholder: hubVinylProcedural,
+    localPosition: [0, 0.62, 0.52],
+    localRotationY: 0.15,
+  };
 
   // Hub Variant B: XONE Music Illuminated Spire & Hovering Drones
   const hubVarDrone = new THREE.Group();
   hubVarDrone.visible = false;
+  const hubDroneNeonProcedural = new THREE.Group();
   const neonTotem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 2.4, 8), darkBasaltMat);
   neonTotem.position.y = 1.82;
   const neonRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.05, 12, 40), emeraldGlowMat);
@@ -837,8 +877,10 @@ export function buildProceduralDiorama(
   const neonRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.04, 12, 40), brushedBrassMat);
   neonRing2.position.y = 2.45;
   neonRing2.rotation.y = Math.PI / 2;
-  hubVarDrone.add(neonTotem, neonRing1, neonRing2);
+  hubDroneNeonProcedural.add(neonTotem, neonRing1, neonRing2);
+  hubVarDrone.add(hubDroneNeonProcedural);
 
+  const hubDronesProcedural = new THREE.Group();
   const hubDrones: THREE.Group[] = [];
   for (let d = 0; d < 2; d += 1) {
     const drone = new THREE.Group();
@@ -853,15 +895,31 @@ export function buildProceduralDiorama(
       drone.add(rotor);
     }
     drone.position.set(d === 0 ? 1.8 : -1.8, 3.15, 0.6);
-    hubVarDrone.add(drone);
+    hubDronesProcedural.add(drone);
     hubDrones.push(drone);
   }
+  hubVarDrone.add(hubDronesProcedural);
   hubGroup.add(hubVarDrone);
-  placeholderSlots.hub_music_neon = hubVarDrone;
+  placeholderSlots.hub_music_neon = hubDroneNeonProcedural;
+  placeholderSlots.hub_logo_drone = hubDronesProcedural;
+
+  slotMountMap.hub_music_neon = {
+    container: hubVarDrone,
+    placeholder: hubDroneNeonProcedural,
+    localPosition: [0, 0.64, -0.2],
+    localRotationY: 0,
+  };
+  slotMountMap.hub_logo_drone = {
+    container: hubVarDrone,
+    placeholder: hubDronesProcedural,
+    localPosition: [1.65, 2.9, 0.95],
+    localRotationY: 0.4,
+  };
 
   // Hub Variant C: Golden Lotus Pedestal & Ceremonial Sun Drum
   const hubVarLotus = new THREE.Group();
   hubVarLotus.visible = false;
+  const hubLotusProcedural = new THREE.Group();
   const hubLotusBase = buildLotusPedestal(1.55, 0.95, 0xf59e0b);
   hubLotusBase.position.y = 0.64;
   const hubLotusCrown = new THREE.Group();
@@ -876,9 +934,17 @@ export function buildProceduralDiorama(
   );
   miniFace.position.y = 0.43;
   hubLotusCrown.add(miniDrum, miniFace);
-  hubVarLotus.add(hubLotusBase, hubLotusCrown);
+  hubLotusProcedural.add(hubLotusBase, hubLotusCrown);
+  hubVarLotus.add(hubLotusProcedural);
   hubGroup.add(hubVarLotus);
-  placeholderSlots.hub_lotus_pedestal = hubVarLotus;
+  placeholderSlots.hub_lotus_pedestal = hubLotusProcedural;
+
+  slotMountMap.hub_lotus_pedestal = {
+    container: hubVarLotus,
+    placeholder: hubLotusProcedural,
+    localPosition: [0, 0.62, 0],
+    localRotationY: 0,
+  };
 
   islandGroup.add(hubGroup);
 
@@ -944,6 +1010,7 @@ export function buildProceduralDiorama(
 
   // B2B Variant 1: Cafe Acoustic Set + Swaying Pendant Lanterns
   const b2bCafe = new THREE.Group();
+  const b2bCafeProcedural = new THREE.Group();
   const cafeTable = new THREE.Mesh(
     new THREE.CylinderGeometry(0.68, 0.68, 0.06, 24),
     new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25, metalness: 0.15 }),
@@ -954,7 +1021,7 @@ export function buildProceduralDiorama(
   cafePedestal.position.set(0, 0.6, 0.25);
   const tableLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.24, 14), b2bLanternMat);
   tableLamp.position.set(0, 1.11, 0.25);
-  b2bCafe.add(cafeTable, cafePedestal, tableLamp);
+  b2bCafeProcedural.add(cafeTable, cafePedestal, tableLamp);
 
   // 2 curved velvet lounge chairs
   const velvetMat = new THREE.MeshStandardMaterial({ color: 0x0f5143, roughness: 0.72 });
@@ -968,8 +1035,9 @@ export function buildProceduralDiorama(
     back.position.set(cx, 0.92, 0.3);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, 0.36, 10), brushedBrassMat);
     leg.position.set(cx, 0.46, 0.3);
-    b2bCafe.add(seat, back, leg);
+    b2bCafeProcedural.add(seat, back, leg);
   });
+  b2bCafe.add(b2bCafeProcedural);
 
   // 2 swaying pendant lanterns hung from archway
   b2bCafe.add(
@@ -977,11 +1045,25 @@ export function buildProceduralDiorama(
     buildHangingLantern(windSystem, 0.85, 2.15, -0.45, b2bLanternMat, brushedBrassMat),
   );
   b2bGroup.add(b2bCafe);
-  placeholderSlots.b2b_cafe_set = b2bCafe;
+  placeholderSlots.b2b_cafe_set = b2bCafeProcedural;
+
+  slotMountMap.b2b_arch = {
+    container: b2bGroup,
+    placeholder: b2bArch,
+    localPosition: [0, 0.28, -0.6],
+    localRotationY: 0,
+  };
+  slotMountMap.b2b_cafe_set = {
+    container: b2bCafe,
+    placeholder: b2bCafeProcedural,
+    localPosition: [0, 0.28, 0.25],
+    localRotationY: 0,
+  };
 
   // B2B Variant 2: Glossy Lacquer Concert Grand Piano Lounge
   const b2bPiano = new THREE.Group();
   b2bPiano.visible = false;
+  const b2bPianoProcedural = new THREE.Group();
   const pianoLacquer = new THREE.MeshPhysicalMaterial({
     color: 0x0b0f17,
     roughness: 0.08,
@@ -1010,13 +1092,21 @@ export function buildProceduralDiorama(
   ].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.64, 8), pianoLacquer);
     leg.position.set(lx, 0.6, lz);
-    b2bPiano.add(leg);
+    b2bPianoProcedural.add(leg);
   });
   const bench = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.34), velvetMat);
   bench.position.set(-0.15, 0.72, 1.16);
-  b2bPiano.add(pianoBody, pianoTail, pianoLid, lidStick, keybed, bench);
+  b2bPianoProcedural.add(pianoBody, pianoTail, pianoLid, lidStick, keybed, bench);
+  b2bPiano.add(b2bPianoProcedural);
   b2bGroup.add(b2bPiano);
-  placeholderSlots.b2b_grand_piano = b2bPiano;
+  placeholderSlots.b2b_grand_piano = b2bPianoProcedural;
+
+  slotMountMap.b2b_grand_piano = {
+    container: b2bPiano,
+    placeholder: b2bPianoProcedural,
+    localPosition: [0, 0.28, 0.15],
+    localRotationY: 0.18,
+  };
 
   // B2B Variant 3: Bar / DJ Club Lounge
   const b2bBar = new THREE.Group();
@@ -1082,6 +1172,35 @@ export function buildProceduralDiorama(
   const b2bHydrangeas = buildFlowerCluster(windSystem, -3.5, -5.7, 0x38bdf8, 5);
   islandGroup.add(coffeeTree, b2bTulips, b2bHydrangeas);
   placeholderSlots.b2b_coffee_tree = coffeeTree;
+
+  slotMountMap.b2b_coffee_tree = {
+    container: islandGroup,
+    placeholder: coffeeTree,
+    localPosition: [-8.0, 0.12, -5.2],
+    localRotationY: 0.2,
+  };
+  slotMountMap.b2b_world_tree = {
+    container: islandGroup,
+    localPosition: [-8.4, 0.1, -3.1],
+    localRotationY: 1.1,
+  };
+  slotMountMap.b2b_monstera = {
+    container: islandGroup,
+    localPosition: [-4.1, 0.18, -5.9],
+    localRotationY: 0.4,
+  };
+  slotMountMap.b2b_hydrangea = {
+    container: islandGroup,
+    placeholder: b2bHydrangeas,
+    localPosition: [-3.5, 0.16, -5.7],
+    localRotationY: 0.9,
+  };
+  slotMountMap.b2b_tulip_gold = {
+    container: islandGroup,
+    placeholder: b2bTulips,
+    localPosition: [-6.9, 0.16, -2.2],
+    localRotationY: 0.3,
+  };
 
   // =========================================================================
   // 5. NORTH-EAST AUDIO STUDIO STAGE ('audio_studio') — Open Front + Line Arrays
@@ -1504,12 +1623,91 @@ export function buildProceduralDiorama(
   });
   islandGroup.add(tropicalGardenExtras);
 
+  // Register remaining Studio, AI Market, Heritage & Bay mount targets into exact parent containers
+  slotMountMap.studio_dj_booth = {
+    container: studioGroup,
+    placeholder: placeholderSlots.studio_dj_booth,
+    localPosition: [0, 0.28, 0.45],
+    localRotationY: 0,
+  };
+  slotMountMap.studio_concert_speakers = {
+    container: studioGroup,
+    placeholder: placeholderSlots.studio_concert_speakers,
+    localPosition: [0, 0.28, -0.65],
+    localRotationY: 0,
+  };
+  slotMountMap.ai_lotus_base = {
+    container: aiGroup,
+    placeholder: placeholderSlots.ai_lotus_base,
+    localPosition: [0, 0.18, 0],
+    localRotationY: 0.4,
+  };
+  slotMountMap.ai_crystal = {
+    container: aiGroup,
+    placeholder: placeholderSlots.ai_crystal,
+    localPosition: [0, 0.86, 0],
+    localRotationY: 0,
+  };
+  slotMountMap.heritage_bamboo_arch = {
+    container: heritageGroup,
+    placeholder: placeholderSlots.heritage_bamboo_arch,
+    localPosition: [-2.15, 0.22, -1.75],
+    localRotationY: -0.72,
+  };
+  slotMountMap.heritage_dong_son_drum = {
+    container: heritageGroup,
+    placeholder: placeholderSlots.heritage_dong_son_drum,
+    localPosition: [-0.2, 0.48, 0.25],
+    localRotationY: 0,
+  };
+  slotMountMap.heritage_stilt_house = {
+    container: heritageVarStilt,
+    placeholder: placeholderSlots.heritage_stilt_house,
+    localPosition: [1.45, 0.28, -1.15],
+    localRotationY: -0.62,
+  };
+  slotMountMap.heritage_pavilion = {
+    container: heritageVarStilt,
+    localPosition: [1.85, 0.24, 1.35],
+    localRotationY: -1.1,
+  };
+  slotMountMap.heritage_pier = {
+    container: islandGroup,
+    placeholder: placeholderSlots.heritage_pier,
+    localPosition: [6.4, -0.08, 8.2],
+    localRotationY: -0.45,
+  };
+  slotMountMap.heritage_beacon = {
+    container: heritageGroup,
+    localPosition: [-2.1, 0.22, 2.25],
+    localRotationY: 0.3,
+  };
+  slotMountMap.heritage_bamboo_grove = {
+    container: islandGroup,
+    placeholder: placeholderSlots.heritage_bamboo_grove,
+    localPosition: [8.3, 0.12, 4.2],
+    localRotationY: 0.15,
+  };
+  slotMountMap.heritage_apricot_tree = {
+    container: islandGroup,
+    placeholder: placeholderSlots.heritage_apricot_tree,
+    localPosition: [3.7, 0.2, 6.2],
+    localRotationY: 0.8,
+  };
+  slotMountMap.bay_boulder = {
+    container: islandGroup,
+    localPosition: [9.4, -0.2, 6.6],
+    localRotationY: 0.5,
+  };
+
   return {
     islandGroup,
+    heritageGroup,
     hitTargets,
     zoneRings,
     zoneAnchors,
     placeholderSlots,
+    slotMountMap,
     hubVariants: {
       x_gate_vinyl: hubVarXGate,
       xone_music_drone: hubVarDrone,
