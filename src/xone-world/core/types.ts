@@ -24,6 +24,68 @@ export type PerfMode = 'auto' | 'high' | 'battery_saver';
 
 export type StemId = 'vocals' | 'drums' | 'bass' | 'other';
 
+export type SkyPresetId =
+  | 'dong_son_sunset'
+  | 'xone_aurora_night'
+  | 'misty_dawn'
+  | 'vibrant_day'
+  | 'sky_lantern_festival';
+
+export type WeatherMode = 'clear' | 'light_rain' | 'petals' | 'fireflies';
+
+export type SpaceThemeId =
+  | 'heritage_bay'
+  | 'night_mirror'
+  | 'concert_arena'
+  | 'tropical_garden';
+
+export type HubVariantId = 'x_gate_vinyl' | 'xone_music_drone' | 'lotus_drum';
+
+export type B2bVariantId =
+  | 'cafe_acoustic'
+  | 'grand_piano_lounge'
+  | 'bar_dj_club'
+  | 'spa_lanterns';
+
+export type HeritageVariantId =
+  | 'drum_stilt_house'
+  | 'lantern_dragon_festival'
+  | 'spring_blossom_garden';
+
+export type CreaturePackId =
+  | 'lac_koi'
+  | 'phoenix_qilin'
+  | 'turtle_butterflies'
+  | 'all';
+
+export type CameraAnglePresetId =
+  | 'flycam_overview'
+  | 'heroic_low'
+  | 'water_skim'
+  | 'island_walk';
+
+export interface WorldCustomizationState {
+  skyPreset: SkyPresetId;
+  weatherMode: WeatherMode;
+  windStrength: number; // 0..1
+  spaceTheme: SpaceThemeId;
+  hubVariant: HubVariantId;
+  b2bVariant: B2bVariantId;
+  heritageVariant: HeritageVariantId;
+  creaturePack: CreaturePackId;
+  bloomEnabled: boolean;
+  stageBeamsEnabled: boolean;
+  waterAnimationEnabled: boolean;
+  autoRotateEnabled: boolean;
+}
+
+export interface SceneInteractionToast {
+  id: string;
+  title: string;
+  message: string;
+  accent: 'emerald' | 'gold';
+}
+
 export interface StemChannelState {
   muted: boolean;
   solo: boolean;
@@ -73,6 +135,10 @@ export enum ShowcaseTelemetryEvent {
   SOUND_PLAN_EXPORTED = 'SOUND_PLAN_EXPORTED',
   PERF_MODE_CHANGED = 'PERF_MODE_CHANGED',
   ROUTE_PREVIEW_OPENED = 'ROUTE_PREVIEW_OPENED',
+  WORLD_CUSTOMIZED = 'WORLD_CUSTOMIZED',
+  CREATURE_INTERACTED = 'CREATURE_INTERACTED',
+  SNAPSHOT_CAPTURED = 'SNAPSHOT_CAPTURED',
+  CAMERA_PRESET_CHANGED = 'CAMERA_PRESET_CHANGED',
 }
 
 export interface TelemetryPayload {
@@ -118,6 +184,20 @@ export interface B2bSpaceSegment {
   route: string;
   musicalScale: number[];
   grooveStyle: 'chill' | 'bossa' | 'house' | 'ambient' | 'energetic' | 'classical' | 'funk';
+}
+
+export type B2bSampleGenre = 'all' | 'lo-fi' | 'ambient' | 'edm' | 'acoustic';
+
+export interface B2bSampleTrack {
+  id: string;
+  title: string;
+  genre: Exclude<B2bSampleGenre, 'all'>;
+  genreLabel: string;
+  bpm: number;
+  durationLabel: string;
+  industrySlug: B2bIndustrySlug;
+  timeOfDay: TimeOfDaySlot;
+  moodNote: string;
 }
 
 export interface AiToolItem {

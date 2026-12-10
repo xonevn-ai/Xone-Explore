@@ -1,4 +1,4 @@
-import { ArrowUpRight, Download, QrCode, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Download, Music, Play, QrCode, Volume2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   downloadCanvasAsPng,
@@ -6,10 +6,14 @@ import {
 } from '../../core/shareCardCanvas';
 import type {
   B2bIndustrySlug,
+  B2bSampleGenre,
+  B2bSampleTrack,
   TimeOfDaySlot,
 } from '../../core/types';
 import {
   B2B_PLANS,
+  B2B_SAMPLE_GENRE_FILTERS,
+  B2B_SAMPLE_TRACKS,
   B2B_SPACES,
   B2B_SPACE_MAP,
   BILLING_CYCLES,
@@ -50,8 +54,24 @@ export function B2bSpacesPanel({
   const [planId, setPlanId] = useState<'co-ban' | 'tieu-chuan' | 'cao-cap'>('tieu-chuan');
   const [cycleMonths, setCycleMonths] = useState<1 | 3 | 6 | 12>(6);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [selectedGenre, setSelectedGenre] = useState<B2bSampleGenre>('all');
+  const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
 
   const segment = B2B_SPACE_MAP[industrySlug] ?? B2B_SPACE_MAP.cafe;
+  const filteredSamples = useMemo(
+    () =>
+      selectedGenre === 'all'
+        ? B2B_SAMPLE_TRACKS
+        : B2B_SAMPLE_TRACKS.filter((track) => track.genre === selectedGenre),
+    [selectedGenre],
+  );
+
+  const handlePlaySampleTrack = (track: B2bSampleTrack) => {
+    setActiveSampleId(track.id);
+    onIndustryChange(track.industrySlug);
+    onTimeOfDayChange(track.timeOfDay);
+    onEnsureAudioPlaying();
+  };
   const activePlan = B2B_PLANS.find((p) => p.id === planId) ?? B2B_PLANS[1];
   const activeCycle =
     BILLING_CYCLES.find((c) => c.months === cycleMonths) ?? BILLING_CYCLES[2];
@@ -159,6 +179,98 @@ export function B2bSpacesPanel({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Quick Genre Filter for B2B Sample Tracks (Lo-fi, Ambient, EDM, Acoustic) */}
+      <div className="rounded-xl border border-emerald-500/25 bg-[#070d16]/85 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+            <Music className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Lọc nhanh nhạc mẫu theo thể loại</span>
+          </span>
+          <span className="font-mono-num text-[10px] text-emerald-400">
+            {filteredSamples.length} bản mẫu
+          </span>
+        </div>
+
+        {/* Genre filter strip */}
+        <div
+          className="mt-2 grid grid-cols-5 gap-1"
+          role="group"
+          aria-label="Lọc nhạc mẫu B2B theo thể loại"
+        >
+          {B2B_SAMPLE_GENRE_FILTERS.map((genre) => {
+            const active = selectedGenre === genre.id;
+            return (
+              <button
+                key={genre.id}
+                type="button"
+                onClick={() => setSelectedGenre(genre.id)}
+                className={`min-h-[36px] rounded-lg border px-1 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                  active
+                    ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
+                    : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                }`}
+              >
+                {genre.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtered sample track list */}
+        <div className="mt-2.5 max-h-[206px] space-y-1.5 overflow-y-auto pr-0.5 xone-scroll">
+          {filteredSamples.map((track) => {
+            const matchedSpace = B2B_SPACE_MAP[track.industrySlug];
+            const isActiveTrack =
+              activeSampleId === track.id &&
+              industrySlug === track.industrySlug &&
+              timeOfDay === track.timeOfDay;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => handlePlaySampleTrack(track)}
+                className={`flex w-full min-h-[54px] items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                  isActiveTrack
+                    ? 'border-emerald-400/70 bg-emerald-500/15 text-white'
+                    : 'border-slate-800/90 bg-slate-900/55 text-slate-200 hover:border-emerald-500/40 hover:bg-slate-900/90'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold">{track.title}</span>
+                    <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                      {track.genreLabel}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                    {matchedSpace?.name} · {track.moodNote}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
+                    {isActiveTrack && isPlaying ? (
+                      <>
+                        <Volume2 className="h-3 w-3" />
+                        <span>Đang phát</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>Nghe thử</span>
+                      </>
+                    )}
+                  </span>
+                  <span className="font-mono-num text-[10px] text-amber-300">
+                    {track.bpm} BPM · {track.durationLabel}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 

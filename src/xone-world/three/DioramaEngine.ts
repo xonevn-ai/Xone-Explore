@@ -1,30 +1,49 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type {
   B2bIndustrySlug,
+  CameraAnglePresetId,
   PerfMode,
   ProjectedZonePin,
+  SceneInteractionToast,
   ShowcaseAudioBridge,
   TimeOfDaySlot,
+  WorldCustomizationState,
   ZoneId,
 } from '../core/types';
-import { B2B_SPACE_MAP, TIME_OF_DAY_SLOTS } from '../core/xoneCatalog';
 import {
-  disposeObjectSubtree,
-  loadAllZoneGlbs,
-  type LoadedZoneGlbHandles,
-} from './zoneGlbLoader';
-import { buildProceduralDiorama, type ProceduralDioramaHandles } from './proceduralProps';
+  DEFAULT_WORLD_CUSTOMIZATION,
+  SKY_PRESET_MAP,
+  mapIndustryToB2bVariant,
+  mapTimeOfDayToSkyPreset,
+} from '../core/worldPresets';
+import { B2B_SPACE_MAP } from '../core/xoneCatalog';
+import { hydrateAssetManifestSlots } from './assetManifest';
+import { FireworksSystem } from './fireworksSystem';
+import { FoliageWindSystem } from './foliageWindSystem';
+import { LivingCreaturesSystem } from './livingCreaturesSystem';
+import {
+  applySpaceThemeToIsland,
+  buildProceduralDiorama,
+  type ProceduralDioramaHandles,
+} from './proceduralProps';
+import { SkyWaterSystem } from './skyWaterSystem';
+import { WingedBirdSystem } from './wingedBirdSystem';
 
 export interface DioramaEngineOptions {
   container: HTMLElement;
   audioBridge: ShowcaseAudioBridge;
   assetBaseUrl?: string;
   initialZone?: ZoneId;
+  initialCustomization?: WorldCustomizationState;
   onZoneSelect?: (zone: ZoneId) => void;
   onZoneHover?: (zone: ZoneId | null) => void;
   onPinsProjected?: (pins: ProjectedZonePin[]) => void;
+  onInteractionToast?: (toast: SceneInteractionToast) => void;
   onContextLost?: () => void;
   onContextRestored?: () => void;
 }
@@ -34,26 +53,50 @@ interface CameraPreset {
   target: THREE.Vector3;
 }
 
-const CAMERA_PRESETS: Record<ZoneId, CameraPreset> = {
+/**
+ * Carefully framed front-facing camera presets for every zone.
+ * Notice B2B Pavilion & Audio Studio face south-front so cameras approach from open front,
+ * NEVER behind an acoustic wall or speaker back!
+ */
+const ZONE_CAMERA_PRESETS: Record<ZoneId, CameraPreset> = {
   hub: {
-    position: new THREE.Vector3(0.5, 11.2, 18.8),
-    target: new THREE.Vector3(0, 1.4, 0),
+    position: new THREE.Vector3(0.4, 11.4, 19.6),
+    target: new THREE.Vector3(0, 1.5, 0),
   },
   b2b_spaces: {
-    position: new THREE.Vector3(-0.4, 5.4, 2.1),
-    target: new THREE.Vector3(-5.0, 1.3, -4.1),
+    position: new THREE.Vector3(-1.2, 4.9, 2.2),
+    target: new THREE.Vector3(-5.6, 1.45, -4.4),
   },
   audio_studio: {
-    position: new THREE.Vector3(0.4, 5.4, 2.1),
-    target: new THREE.Vector3(5.0, 1.25, -4.1),
+    position: new THREE.Vector3(1.2, 4.7, 2.2),
+    target: new THREE.Vector3(5.6, 1.35, -4.4),
   },
   ai_market: {
-    position: new THREE.Vector3(-11.4, 6.0, 10.8),
-    target: new THREE.Vector3(-5.0, 1.8, 4.1),
+    position: new THREE.Vector3(-11.8, 5.4, 10.6),
+    target: new THREE.Vector3(-5.6, 1.85, 4.4),
   },
   ben_trong_dong: {
-    position: new THREE.Vector3(11.6, 5.8, 10.8),
-    target: new THREE.Vector3(5.0, 1.35, 4.2),
+    position: new THREE.Vector3(11.8, 5.6, 12.0),
+    target: new THREE.Vector3(5.6, 1.45, 4.4),
+  },
+};
+
+const ANGLE_CAMERA_PRESETS: Record<CameraAnglePresetId, CameraPreset> = {
+  flycam_overview: {
+    position: new THREE.Vector3(0.4, 14.5, 22.8),
+    target: new THREE.Vector3(0, 1.2, 0),
+  },
+  heroic_low: {
+    position: new THREE.Vector3(-9.5, 2.4, 16.5),
+    target: new THREE.Vector3(0.5, 2.6, -1.0),
+  },
+  water_skim: {
+    position: new THREE.Vector3(13.8, 1.35, 13.8),
+    target: new THREE.Vector3(3.2, 1.1, 2.8),
+  },
+  island_walk: {
+    position: new THREE.Vector3(-1.4, 2.1, 6.2),
+    target: new THREE.Vector3(2.8, 1.65, -1.2),
   },
 };
 
@@ -71,13 +114,14 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-// Module-scope reusable scratch objects (zero per-frame GC)
+// Reusable scratch objects (zero per-frame GC allocation)
 const _projVec = new THREE.Vector3();
-const _dummyObj = new THREE.Object3D();
-const _targetSkyColor = new THREE.Color('#070d16');
-const _targetSunColor = new THREE.Color('#fbbf24');
+const _targetFogColor = new THREE.Color('#251a30');
+const _targetSunColor = new THREE.Color('#ffbe6b');
+const _targetHemiSky = new THREE.Color('#fda468');
+const _targetHemiGround = new THREE.Color('#10222f');
+const _targetRimColor = new THREE.Color('#10b981');
 const _targetB2bColor = new THREE.Color('#f59e0b');
-const _currentSkyColor = new THREE.Color('#070d16');
 const _currentB2bColor = new THREE.Color('#f59e0b');
 
 export class DioramaEngine {
@@ -86,27 +130,34 @@ export class DioramaEngine {
   private onZoneSelect?: (zone: ZoneId) => void;
   private onZoneHover?: (zone: ZoneId | null) => void;
   private onPinsProjected?: (pins: ProjectedZonePin[]) => void;
+  private onInteractionToast?: (toast: SceneInteractionToast) => void;
 
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
-  private envTexture: THREE.Texture;
+
+  // Smart Post-Processing (GPU only & when bloomEnabled && !battery_saver)
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+
+  // Dedicated living subsystems
+  private skyWater: SkyWaterSystem;
+  private windSystem: FoliageWindSystem;
+  private fireworksSystem: FireworksSystem;
+  private birdSystem: WingedBirdSystem;
+  private creatureSystem: LivingCreaturesSystem;
   private handles: ProceduralDioramaHandles;
-  private glbHandles: LoadedZoneGlbHandles = {
-    roots: [],
-    aiCrystalRoot: null,
-    dongSonRoot: null,
-    lacBirdsRoot: null,
-  };
+  private externalMixers: THREE.AnimationMixer[] = [];
 
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
   private fog: THREE.FogExp2;
 
-  private raycaster = new THREE.Raycaster();
+  private zoneRaycaster = new THREE.Raycaster();
+  private interactiveRaycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2(-99, -99);
   private pointerDownPos = { x: 0, y: 0 };
   private lastRaycastMs = 0;
@@ -114,11 +165,16 @@ export class DioramaEngine {
   private activeZone: ZoneId = 'hub';
   private hoveredZone: ZoneId | null = null;
   private perfMode: PerfMode = 'auto';
+  private customization: WorldCustomizationState;
   private isRecordingMode = false;
   private isMastered = false;
-  private targetSunIntensity = 1.45;
 
-  // Smooth camera fly-to state
+  private targetSunIntensity = 2.15;
+  private targetHemiIntensity = 0.92;
+  private targetRimIntensity = 0.95;
+  private targetFogDensity = 0.011;
+
+  // Smooth cubic camera fly-to
   private flyActive = false;
   private flyProgress = 1;
   private flyDuration = 1.25;
@@ -149,19 +205,23 @@ export class DioramaEngine {
     this.onZoneSelect = options.onZoneSelect;
     this.onZoneHover = options.onZoneHover;
     this.onPinsProjected = options.onPinsProjected;
+    this.onInteractionToast = options.onInteractionToast;
     this.activeZone = options.initialZone ?? 'hub';
+    this.customization = {
+      ...DEFAULT_WORLD_CUSTOMIZATION,
+      ...(options.initialCustomization ?? {}),
+    };
     this.isSoftwareGl = detectSoftwareWebGL();
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
 
     this.scene = new THREE.Scene();
-    this.scene.background = _currentSkyColor.clone();
-    this.fog = new THREE.FogExp2('#070d16', 0.021);
+    this.fog = new THREE.FogExp2('#251a30', 0.011);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 140);
-    const initialPreset = CAMERA_PRESETS[this.activeZone];
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 220);
+    const initialPreset = ZONE_CAMERA_PRESETS[this.activeZone];
     this.camera.position.copy(initialPreset.position);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -171,7 +231,7 @@ export class DioramaEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(width, height, false);
@@ -179,65 +239,102 @@ export class DioramaEngine {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
     this.applyPixelRatio();
-
     this.container.appendChild(this.renderer.domElement);
 
-    // Mandatory RoomEnvironment PBR reflections
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.envTexture;
-    pmrem.dispose();
+    // Optional GPU Bloom Composer (skipped cleanly on software WebGL)
+    if (!this.isSoftwareGl) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setSize(width, height);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.36, // strength
+        0.45, // radius
+        0.8,  // threshold
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    }
 
-    // Warm/cool 3-point studio lighting rig
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0b1320, 0.85);
+    // 3-point warm/cool cinematic lighting rig
+    this.hemiLight = new THREE.HemisphereLight(0xfda468, 0x10222f, 0.92);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfbbf24, 1.5);
-    this.keyLight.position.set(14, 20, 12);
+    this.keyLight = new THREE.DirectionalLight(0xffbe6b, 2.15);
+    this.keyLight.position.set(-24, 11, -18);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.camera.left = -15;
-    this.keyLight.shadow.camera.right = 15;
-    this.keyLight.shadow.camera.top = 15;
-    this.keyLight.shadow.camera.bottom = -15;
+    this.keyLight.shadow.camera.left = -16;
+    this.keyLight.shadow.camera.right = 16;
+    this.keyLight.shadow.camera.top = 16;
+    this.keyLight.shadow.camera.bottom = -16;
     this.keyLight.shadow.bias = -0.0005;
     this.keyLight.shadow.normalBias = 0.025;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x10b981, 0.9);
-    this.rimLight.position.set(-15, 11, -14);
+    this.rimLight = new THREE.DirectionalLight(0x10b981, 0.95);
+    this.rimLight.position.set(16, 10, 14);
     this.scene.add(this.rimLight);
 
-    // Build unified procedural Floating Tech-Heritage Island
+    // Initialize living world subsystems
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.handles = buildProceduralDiorama(maxAniso, this.isSoftwareGl);
+    this.skyWater = new SkyWaterSystem(
+      this.renderer,
+      this.scene,
+      maxAniso,
+      this.isSoftwareGl,
+      options.assetBaseUrl,
+    );
+    this.scene.add(this.skyWater.group);
+
+    this.windSystem = new FoliageWindSystem();
+    this.scene.add(this.windSystem.effectsGroup);
+
+    this.fireworksSystem = new FireworksSystem();
+    this.scene.add(this.fireworksSystem.group);
+
+    this.handles = buildProceduralDiorama(maxAniso, this.isSoftwareGl, this.windSystem);
     this.scene.add(this.handles.islandGroup);
 
-    // Load curated local/same-origin GLB models over instant procedural fallbacks
+    this.birdSystem = new WingedBirdSystem();
+    this.scene.add(this.birdSystem.group);
+
+    this.creatureSystem = new LivingCreaturesSystem();
+    this.scene.add(this.creatureSystem.group);
+
+    // Plug-and-play optional GLB manifest hydration (silent fallback if absent)
     if (options.assetBaseUrl) {
-      void loadAllZoneGlbs(options.assetBaseUrl, this.handles, () => this.disposed).then(
-        (loadedHandles) => {
-          if (this.disposed) {
-            loadedHandles.roots.forEach((r) => disposeObjectSubtree(r));
-            return;
-          }
-          this.glbHandles = loadedHandles;
+      void hydrateAssetManifestSlots(
+        options.assetBaseUrl,
+        this.handles.islandGroup,
+        this.handles.placeholderSlots,
+        {
+          onMixersCreated: (mixers) => {
+            this.externalMixers.push(...mixers);
+          },
+          onBirdGlbLoaded: (slotId, glbScene, animations) => {
+            this.birdSystem.attachRiggedGlb(slotId, glbScene, animations);
+          },
+          onCreatureGlbLoaded: (slotId, glbScene, animations) => {
+            this.creatureSystem.attachRiggedGlb(slotId, glbScene, animations);
+          },
         },
+        () => this.disposed,
       );
     }
 
-    // OrbitControls with clamped polar angle & smooth damping
+    // OrbitControls with clamped polar angle & damping
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(initialPreset.target);
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.06;
     this.controls.enablePan = false;
-    this.controls.minDistance = 8.5;
-    this.controls.maxDistance = 30;
-    this.controls.minPolarAngle = 0.24;
-    this.controls.maxPolarAngle = Math.PI * 0.44;
-    this.controls.autoRotate = !this.isSoftwareGl;
-    this.controls.autoRotateSpeed = 0.48;
+    this.controls.minDistance = 6.5;
+    this.controls.maxDistance = 36;
+    this.controls.minPolarAngle = 0.2;
+    this.controls.maxPolarAngle = Math.PI * 0.475;
+    this.controls.autoRotate = !this.isSoftwareGl && this.customization.autoRotateEnabled;
+    this.controls.autoRotateSpeed = 0.42;
 
     this.controls.addEventListener('start', () => {
       this.userDragging = true;
@@ -250,14 +347,19 @@ export class DioramaEngine {
       this.userDragging = false;
       window.clearTimeout(this.idleResumeTimer);
       this.idleResumeTimer = window.setTimeout(() => {
-        if (!this.disposed && !this.isSoftwareGl && this.perfMode !== 'battery_saver') {
+        if (
+          !this.disposed &&
+          !this.isSoftwareGl &&
+          this.perfMode !== 'battery_saver' &&
+          this.customization.autoRotateEnabled
+        ) {
           this.controls.autoRotate = true;
         }
       }, 6500);
     });
 
-    // Raycaster restricted to Layer 1 invisible hit proxies
-    this.raycaster.layers.set(1);
+    this.zoneRaycaster.layers.set(1);
+    this.interactiveRaycaster.layers.set(2);
 
     this.handlePointerMoveBound = this.handlePointerMove.bind(this);
     this.handlePointerDownBound = this.handlePointerDown.bind(this);
@@ -280,11 +382,11 @@ export class DioramaEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
 
+    this.applyCustomization(this.customization);
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
 
-    this.setB2bMood('cafe', '16:00');
     this.tick();
   }
 
@@ -306,6 +408,12 @@ export class DioramaEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
     this.applyPixelRatio();
+    if (this.composer) {
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(width, height);
+    }
   }
 
   private updatePointerNdc(e: PointerEvent): void {
@@ -322,15 +430,27 @@ export class DioramaEngine {
     this.lastRaycastMs = now;
 
     this.updatePointerNdc(e);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.handles.hitTargets, false);
+
+    // Check creatures/birds hover first for pointer feedback
+    this.interactiveRaycaster.setFromCamera(this.pointerNdc, this.camera);
+    const creatureHits = this.interactiveRaycaster.intersectObjects(
+      [...this.creatureSystem.clickTargets, ...this.birdSystem.clickTargets],
+      false,
+    );
+    if (creatureHits.length > 0) {
+      this.renderer.domElement.style.cursor = 'pointer';
+      return;
+    }
+
+    this.zoneRaycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.zoneRaycaster.intersectObjects(this.handles.hitTargets, false);
     const nextHover = (hits[0]?.object?.userData?.zoneId as ZoneId | undefined) ?? null;
 
     if (nextHover !== this.hoveredZone) {
       this.hoveredZone = nextHover;
-      this.renderer.domElement.style.cursor = nextHover ? 'pointer' : 'grab';
       this.onZoneHover?.(nextHover);
     }
+    this.renderer.domElement.style.cursor = nextHover ? 'pointer' : 'grab';
   }
 
   private handlePointerDown(e: PointerEvent): void {
@@ -340,42 +460,145 @@ export class DioramaEngine {
   private handlePointerUp(e: PointerEvent): void {
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
-    if (Math.hypot(dx, dy) > 6) return; // Dragged orbit, not click
+    if (Math.hypot(dx, dy) > 6) return;
 
     this.updatePointerNdc(e);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.handles.hitTargets, false);
-    const clickedZone = hits[0]?.object?.userData?.zoneId as ZoneId | undefined;
+
+    // 1. Check Living Creatures & Winged Birds click interaction first
+    this.interactiveRaycaster.setFromCamera(this.pointerNdc, this.camera);
+    const livingHits = this.interactiveRaycaster.intersectObjects(
+      [...this.creatureSystem.clickTargets, ...this.birdSystem.clickTargets],
+      false,
+    );
+    if (livingHits.length > 0) {
+      const hitObj = livingHits[0].object;
+      const creatureId = hitObj.userData.creatureId as string | undefined;
+      const birdId = hitObj.userData.birdId as string | undefined;
+      if (creatureId) {
+        const toast = this.creatureSystem.triggerCreatureInteraction(creatureId);
+        if (toast) this.onInteractionToast?.(toast);
+        return;
+      }
+      if (birdId) {
+        const toast = this.birdSystem.triggerInteraction(birdId);
+        if (toast) this.onInteractionToast?.(toast);
+        return;
+      }
+    }
+
+    // 2. Check 5 Zone Landmarks
+    this.zoneRaycaster.setFromCamera(this.pointerNdc, this.camera);
+    const zoneHits = this.zoneRaycaster.intersectObjects(this.handles.hitTargets, false);
+    const clickedZone = zoneHits[0]?.object?.userData?.zoneId as ZoneId | undefined;
     if (clickedZone) {
       this.flyToZone(clickedZone);
       this.onZoneSelect?.(clickedZone);
+      return;
+    }
+
+    // 3. Check Reflective Bay Water click -> ripple ring + Koi attraction
+    const waterHits = this.interactiveRaycaster.intersectObject(this.skyWater.waterMesh, false);
+    if (waterHits.length > 0 && waterHits[0].point.length() > 9.5) {
+      const toast = this.creatureSystem.spawnWaterRipple(waterHits[0].point);
+      this.onInteractionToast?.(toast);
     }
   }
 
-  public flyToZone(zone: ZoneId): void {
-    this.activeZone = zone;
-    const preset = CAMERA_PRESETS[zone];
+  private startCameraFly(preset: CameraPreset, duration = 1.2): void {
     this.flyStartPos.copy(this.camera.position);
     this.flyEndPos.copy(preset.position);
     this.flyStartTarget.copy(this.controls.target);
     this.flyEndTarget.copy(preset.target);
+    this.flyDuration = duration;
     this.flyProgress = 0;
     this.flyActive = true;
+  }
+
+  public flyToZone(zone: ZoneId): void {
+    this.activeZone = zone;
+    this.startCameraFly(ZONE_CAMERA_PRESETS[zone], 1.25);
+  }
+
+  public flyToCameraAngle(angleId: CameraAnglePresetId): void {
+    this.startCameraFly(ANGLE_CAMERA_PRESETS[angleId], 1.35);
   }
 
   public resetOverview(): void {
     this.flyToZone('hub');
   }
 
+  public applyCustomization(next: WorldCustomizationState): void {
+    const prev = this.customization;
+    this.customization = { ...next };
+
+    // Sky Preset + Dynamic IBL + Lighting
+    if (prev.skyPreset !== next.skyPreset || !this.skyWater) {
+      this.skyWater.applySkyPreset(next.skyPreset);
+    }
+    const sky = SKY_PRESET_MAP[next.skyPreset] ?? SKY_PRESET_MAP.dong_son_sunset;
+    _targetFogColor.set(sky.fogHex);
+    _targetSunColor.set(sky.sunHex);
+    _targetHemiSky.set(sky.hemiSkyHex);
+    _targetHemiGround.set(sky.hemiGroundHex);
+    _targetRimColor.set(sky.rimHex);
+    this.targetSunIntensity = sky.sunIntensity;
+    this.targetHemiIntensity = sky.hemiIntensity;
+    this.targetRimIntensity = sky.rimIntensity;
+    this.targetFogDensity = sky.fogDensity;
+    this.keyLight.position.set(sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2]);
+    this.windSystem.setShowSkyLanterns(sky.showSkyLanterns);
+    this.fireworksSystem.setSkyPreset(next.skyPreset);
+
+    // Weather & Wind
+    this.windSystem.setWeatherMode(next.weatherMode);
+    this.windSystem.setWindStrength(next.windStrength);
+
+    // Space Environment Theme
+    this.skyWater.applySpaceTheme(next.spaceTheme, next.skyPreset);
+    applySpaceThemeToIsland(this.handles, next.spaceTheme);
+
+    // Swappable Object Variants (Hub, B2B, Heritage)
+    (Object.keys(this.handles.hubVariants) as Array<keyof typeof this.handles.hubVariants>).forEach(
+      (k) => {
+        this.handles.hubVariants[k].visible = k === next.hubVariant;
+      },
+    );
+    (Object.keys(this.handles.b2bVariants) as Array<keyof typeof this.handles.b2bVariants>).forEach(
+      (k) => {
+        this.handles.b2bVariants[k].visible = k === next.b2bVariant;
+      },
+    );
+    (
+      Object.keys(this.handles.heritageVariants) as Array<
+        keyof typeof this.handles.heritageVariants
+      >
+    ).forEach((k) => {
+      this.handles.heritageVariants[k].visible = k === next.heritageVariant;
+    });
+
+    // Creatures Pack
+    this.birdSystem.setCreaturePack(next.creaturePack);
+    this.creatureSystem.setCreaturePack(next.creaturePack);
+
+    // FX toggles
+    this.skyWater.setStageBeamsEnabled(next.stageBeamsEnabled);
+    this.skyWater.setWaterAnimationEnabled(next.waterAnimationEnabled);
+    if (!this.isSoftwareGl) {
+      this.controls.autoRotate = next.autoRotateEnabled && this.perfMode !== 'battery_saver';
+    }
+  }
+
   public setB2bMood(industrySlug: B2bIndustrySlug, timeOfDay: TimeOfDaySlot): void {
     const seg = B2B_SPACE_MAP[industrySlug] ?? B2B_SPACE_MAP.cafe;
-    const slotInfo =
-      TIME_OF_DAY_SLOTS.find((s) => s.slot === timeOfDay) ?? TIME_OF_DAY_SLOTS[2];
-
-    _targetSkyColor.set(slotInfo.skyHex);
-    _targetSunColor.set(slotInfo.sunHex);
     _targetB2bColor.set(seg.lightingTintHex);
-    this.targetSunIntensity = slotInfo.sunIntensity;
+
+    const mappedSky = mapTimeOfDayToSkyPreset(timeOfDay);
+    const mappedB2bVariant = mapIndustryToB2bVariant(industrySlug);
+    this.applyCustomization({
+      ...this.customization,
+      skyPreset: mappedSky,
+      b2bVariant: mappedB2bVariant,
+    });
   }
 
   public setMasteredVisual(enabled: boolean): void {
@@ -385,18 +608,35 @@ export class DioramaEngine {
   public setPerfMode(mode: PerfMode): void {
     this.perfMode = mode;
     this.applyPixelRatio();
-    this.handles.starPoints.visible = mode !== 'battery_saver';
     if (!this.isSoftwareGl) {
-      this.controls.autoRotate = mode !== 'battery_saver';
+      this.controls.autoRotate = this.customization.autoRotateEnabled && mode !== 'battery_saver';
     }
   }
 
   public setRecordingMode(enabled: boolean): void {
     this.isRecordingMode = enabled;
     if (!this.isSoftwareGl) {
-      this.controls.autoRotateSpeed = enabled ? 0.82 : 0.48;
+      this.controls.autoRotateSpeed = enabled ? 0.78 : 0.42;
       if (enabled) this.controls.autoRotate = true;
     }
+  }
+
+  /**
+   * Renders a clean immediate frame and returns the WebGL canvas for HD PNG snapshot export.
+   */
+  public renderSnapshotCanvas(): HTMLCanvasElement {
+    const useComposer =
+      this.composer !== null &&
+      !this.isSoftwareGl &&
+      this.customization.bloomEnabled &&
+      this.perfMode !== 'battery_saver';
+
+    if (useComposer && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    return this.renderer.domElement;
   }
 
   private emitProjectedPins(nowMs: number): void {
@@ -450,70 +690,80 @@ export class DioramaEngine {
     if (this.disposed) return;
 
     const nowMs = performance.now();
-    // Battery saver caps frame pacing cleanly at ~30fps
-    if (!this.isSoftwareGl && this.perfMode === 'battery_saver') {
-      if (nowMs - this.lastRenderMs < 33) {
-        this.frameId = requestAnimationFrame(this.tick);
-        return;
-      }
+    const isBatterySaver = this.perfMode === 'battery_saver';
+    if (!this.isSoftwareGl && isBatterySaver && nowMs - this.lastRenderMs < 33) {
+      this.frameId = requestAnimationFrame(this.tick);
+      return;
     }
     this.lastRenderMs = nowMs;
 
     const delta = Math.min(this.clock.getDelta(), 0.08);
     const elapsed = this.clock.getElapsedTime();
 
-    // 1. Smooth cubic ease-out camera fly-to
+    // 1. Smooth cubic camera fly-to
     if (this.flyActive) {
       this.flyProgress = Math.min(1, this.flyProgress + delta / this.flyDuration);
       const eased = 1 - Math.pow(1 - this.flyProgress, 3);
       this.camera.position.lerpVectors(this.flyStartPos, this.flyEndPos, eased);
       this.controls.target.lerpVectors(this.flyStartTarget, this.flyEndTarget, eased);
-      if (this.flyProgress >= 1) {
-        this.flyActive = false;
-      }
+      if (this.flyProgress >= 1) this.flyActive = false;
     }
-
     this.controls.update();
 
-    // 2. Smooth atmospheric lighting & B2B pavilion color transitions
-    const colorLerp = 1 - Math.exp(-3.2 * delta);
-    _currentSkyColor.lerp(_targetSkyColor, colorLerp);
-    if (this.scene.background instanceof THREE.Color) {
-      this.scene.background.copy(_currentSkyColor);
-    }
-    this.fog.color.copy(_currentSkyColor);
-    this.keyLight.color.lerp(_targetSunColor, colorLerp);
+    // 2. Smooth atmospheric lighting & fog interpolation
+    const lerpAlpha = 1 - Math.exp(-3.0 * delta);
+    this.fog.color.lerp(_targetFogColor, lerpAlpha);
+    this.fog.density = THREE.MathUtils.damp(this.fog.density, this.targetFogDensity, 3.0, delta);
+    this.keyLight.color.lerp(_targetSunColor, lerpAlpha);
     this.keyLight.intensity = THREE.MathUtils.damp(
       this.keyLight.intensity,
       this.targetSunIntensity,
-      3.2,
+      3.0,
+      delta,
+    );
+    this.hemiLight.color.lerp(_targetHemiSky, lerpAlpha);
+    this.hemiLight.groundColor.lerp(_targetHemiGround, lerpAlpha);
+    this.hemiLight.intensity = THREE.MathUtils.damp(
+      this.hemiLight.intensity,
+      this.targetHemiIntensity,
+      3.0,
+      delta,
+    );
+    this.rimLight.color.lerp(_targetRimColor, lerpAlpha);
+    this.rimLight.intensity = THREE.MathUtils.damp(
+      this.rimLight.intensity,
+      this.targetRimIntensity,
+      3.0,
       delta,
     );
 
-    _currentB2bColor.lerp(_targetB2bColor, colorLerp);
+    _currentB2bColor.lerp(_targetB2bColor, lerpAlpha);
     this.handles.b2bAccentLight.color.copy(_currentB2bColor);
     this.handles.b2bCanopyStripMat.color.copy(_currentB2bColor);
     this.handles.b2bCanopyStripMat.emissive.copy(_currentB2bColor);
     this.handles.b2bLanternMat.emissive.copy(_currentB2bColor);
 
-    // 3. Read audio spectrum bands for reactive Hub & Audio Studio visuals
+    // 3. Audio spectrum bands driving Hub, Audio Studio EQ & Stage Beams
     const bands = this.audioBridge.getSpectrumBands(12);
     const audioState = this.audioBridge.getState();
     const energy = bands.reduce((acc, v) => acc + v, 0) / bands.length;
 
-    // Hub animations: spinning vinyl, pulsing holographic wave rings, hovering X totem
-    this.handles.hubVinylDisc.rotation.y += delta * (audioState.isPlaying ? 1.35 : 0.32);
-    this.handles.hubEmblem.rotation.y = Math.sin(elapsed * 0.55) * 0.42;
-    this.handles.hubEmblem.position.y = 3.22 + Math.sin(elapsed * 1.6) * 0.1;
-
+    // Hub animations
+    this.handles.hubVinylDisc.rotation.y += delta * (audioState.isPlaying ? 1.45 : 0.35);
+    this.handles.hubLotusCrown.rotation.y += delta * 0.32;
+    this.handles.hubDrones.forEach((drone, i) => {
+      const a = elapsed * (i === 0 ? 0.72 : -0.62) + i * Math.PI;
+      drone.position.set(Math.cos(a) * 1.95, 3.05 + Math.sin(elapsed * 2 + i) * 0.22, Math.sin(a) * 1.95);
+      drone.rotation.y = -a;
+    });
     this.handles.hubWaveRings.forEach((ring, idx) => {
       const bandVal = bands[idx * 3] ?? energy;
-      const targetScale = 1.0 + bandVal * (0.22 + idx * 0.08);
+      const targetScale = 1.0 + bandVal * (0.2 + idx * 0.07);
       ring.scale.x = THREE.MathUtils.damp(ring.scale.x, targetScale, 9, delta);
       ring.scale.y = THREE.MathUtils.damp(ring.scale.y, targetScale, 9, delta);
     });
 
-    // Audio Studio 12 reactive EQ bars mapped across 4 stems
+    // Audio Studio 12 reactive EQ bars
     const anySolo = Object.values(audioState.stems).some((s) => s.solo);
     const stemOrder: Array<'bass' | 'drums' | 'other' | 'vocals'> = [
       'bass',
@@ -521,89 +771,86 @@ export class DioramaEngine {
       'other',
       'vocals',
     ];
-    const masterBoost = this.isMastered ? 1.32 : 1.0;
+    const masterBoost = this.isMastered ? 1.34 : 1.0;
 
     this.handles.eqBars.forEach((bar, i) => {
       const stemId = stemOrder[Math.floor(i / 3)];
       const stem = audioState.stems[stemId];
       const stemActive = anySolo ? stem.solo : !stem.muted;
       const rawVal = stemActive ? (bands[i] ?? 0.12) * masterBoost : 0.05;
-      const targetH = THREE.MathUtils.clamp(0.16 + rawVal * 1.68, 0.14, 1.92);
+      const targetH = THREE.MathUtils.clamp(0.18 + rawVal * 1.75, 0.14, 2.0);
       bar.scale.y = THREE.MathUtils.damp(bar.scale.y, targetH, 12, delta);
 
       const mat = this.handles.eqBarMaterials[i];
       if (mat) {
-        const targetEmissive = !stemActive ? 0.12 : this.isMastered ? 1.55 : 0.72;
-        mat.emissiveIntensity = THREE.MathUtils.damp(mat.emissiveIntensity, targetEmissive, 8, delta);
+        mat.emissiveIntensity = THREE.MathUtils.damp(
+          mat.emissiveIntensity,
+          !stemActive ? 0.12 : this.isMastered ? 1.55 : 0.75,
+          8,
+          delta,
+        );
       }
     });
     this.handles.studioTrimMat.emissiveIntensity = THREE.MathUtils.damp(
       this.handles.studioTrimMat.emissiveIntensity,
-      this.isMastered ? 1.6 : 0.65,
+      this.isMastered ? 1.6 : 0.7,
       6,
       delta,
     );
 
-    // AI Market rotating prism core, golden rings, and bobbing license cards
-    if (this.glbHandles.aiCrystalRoot) {
-      this.glbHandles.aiCrystalRoot.rotation.y += delta * 0.48;
-      this.glbHandles.aiCrystalRoot.position.y = 0.86 + Math.sin(elapsed * 1.4) * 0.08;
-    } else {
-      this.handles.aiPrismCore.rotation.y += delta * 0.68;
-      this.handles.aiPrismCore.position.y = 2.05 + Math.sin(elapsed * 1.4) * 0.1;
-    }
+    // AI Market rotating prism & license cards
+    this.handles.aiPrismCore.rotation.y += delta * 0.65;
+    this.handles.aiPrismCore.position.y = 2.15 + Math.sin(elapsed * 1.4) * 0.1;
     this.handles.aiOuterRings[0].rotation.z += delta * 0.45;
     this.handles.aiOuterRings[1].rotation.z -= delta * 0.34;
     this.handles.aiLicenseCards.forEach((card, i) => {
-      const angle = elapsed * 0.32 + (i / 4) * Math.PI * 2;
-      card.position.x = Math.cos(angle) * 2.18;
-      card.position.z = Math.sin(angle) * 2.18;
-      card.position.y = 1.72 + Math.sin(elapsed * 1.5 + i * 1.3) * 0.18;
+      const angle = elapsed * 0.3 + (i / 4) * Math.PI * 2;
+      card.position.x = Math.cos(angle) * 2.15;
+      card.position.z = Math.sin(angle) * 2.15;
+      card.position.y = 1.82 + Math.sin(elapsed * 1.5 + i * 1.3) * 0.16;
       card.lookAt(0, card.position.y, 0);
     });
 
-    // Heritage Sanctuary: slow Dong Son drum rotation & peaceful circling Lac birds
-    if (this.glbHandles.dongSonRoot) {
-      this.glbHandles.dongSonRoot.rotation.y += delta * 0.22;
-    } else {
-      this.handles.dongSonDrumTop.rotation.y += delta * 0.28;
-    }
-    this.handles.lacBirdsGroup.rotation.y -= delta * 0.38;
-    this.handles.lacBirdsGroup.position.y = 3.12 + Math.sin(elapsed * 1.1) * 0.14;
-    this.handles.heritageGlowLight.intensity = 3.5 + Math.sin(elapsed * 1.8) * 0.35;
+    // Heritage Dong Son drum slow rotation & beacon flame flicker
+    this.handles.dongSonDrumTop.rotation.y += delta * 0.26;
+    this.handles.heritageBeaconFlame.scale.set(
+      1 + Math.sin(elapsed * 7) * 0.08,
+      1 + Math.cos(elapsed * 9) * 0.14,
+      1 + Math.sin(elapsed * 6) * 0.08,
+    );
+    this.handles.heritageGlowLight.intensity = 3.5 + Math.sin(elapsed * 1.9) * 0.35;
 
-    // Active / Hovered zone ring highlight
+    // Zone selection rings glow
     (Object.keys(this.handles.zoneRings) as ZoneId[]).forEach((zid) => {
       const ring = this.handles.zoneRings[zid];
       const mat = ring.material as THREE.MeshStandardMaterial;
-      const isFocused = zid === this.activeZone;
-      const isHovered = zid === this.hoveredZone;
-      const targetIntensity = isFocused ? 1.45 : isHovered ? 1.0 : 0.28;
+      const targetIntensity =
+        zid === this.activeZone ? 1.45 : zid === this.hoveredZone ? 0.95 : 0.25;
       mat.emissiveIntensity = THREE.MathUtils.damp(mat.emissiveIntensity, targetIntensity, 8, delta);
     });
 
-    // Floating background rocks & starlight drift (paused in battery_saver)
-    if (this.perfMode !== 'battery_saver') {
-      this.handles.starPoints.rotation.y += delta * 0.015;
-      this.handles.floatingRockBaseTransforms.forEach((item, idx) => {
-        _dummyObj.position.set(
-          item.pos.x,
-          item.pos.y + Math.sin(elapsed * 0.6 + item.phase) * 0.32,
-          item.pos.z,
-        );
-        _dummyObj.rotation.set(
-          item.rot.x + elapsed * 0.06,
-          item.rot.y + elapsed * 0.08,
-          item.rot.z,
-        );
-        _dummyObj.scale.setScalar(item.scale);
-        _dummyObj.updateMatrix();
-        this.handles.floatingRocks.setMatrixAt(idx, _dummyObj.matrix);
-      });
-      this.handles.floatingRocks.instanceMatrix.needsUpdate = true;
+    // 4. Update all Living World Animation Systems
+    this.skyWater.update(delta, elapsed, this.customization.windStrength, energy, isBatterySaver);
+    this.windSystem.update(delta, elapsed, isBatterySaver);
+    this.fireworksSystem.update(delta, elapsed, energy, isBatterySaver);
+    this.birdSystem.update(delta, elapsed, this.customization.windStrength, isBatterySaver);
+    this.creatureSystem.update(delta, elapsed, isBatterySaver);
+    for (let i = 0; i < this.externalMixers.length; i += 1) {
+      this.externalMixers[i].update(delta);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    // 5. Render via Composer (Bloom) or direct WebGLRenderer
+    const useComposer =
+      this.composer !== null &&
+      !this.isSoftwareGl &&
+      this.customization.bloomEnabled &&
+      !isBatterySaver;
+
+    if (useComposer && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
 
     if (!this.isRecordingMode) {
       this.emitProjectedPins(nowMs);
@@ -630,12 +877,18 @@ export class DioramaEngine {
     dom.removeEventListener('webglcontextlost', this.handleContextLostBound);
     dom.removeEventListener('webglcontextrestored', this.handleContextRestoredBound);
 
-    this.controls.dispose();
-    this.envTexture.dispose();
-    this.handles.textures.forEach((tex) => tex.dispose());
-    this.glbHandles.roots.forEach((root) => disposeObjectSubtree(root));
+    this.externalMixers.forEach((m) => m.stopAllAction());
+    this.externalMixers.length = 0;
 
-    this.scene.traverse((obj) => {
+    this.controls.dispose();
+    this.skyWater.dispose();
+    this.windSystem.dispose();
+    this.fireworksSystem.dispose();
+    this.birdSystem.dispose();
+    this.creatureSystem.dispose();
+    this.handles.textures.forEach((tex) => tex.dispose());
+
+    this.handles.islandGroup.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
         obj.geometry?.dispose();
         if (Array.isArray(obj.material)) {
@@ -646,6 +899,7 @@ export class DioramaEngine {
       }
     });
 
+    this.composer?.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);

@@ -572,3 +572,62 @@ export function downloadCanvasAsPng(canvas: HTMLCanvasElement, filename: string)
   link.click();
   document.body.removeChild(link);
 }
+
+export function composeSnapshotWithWatermark(
+  sourceCanvas: HTMLCanvasElement,
+  skyLabel: string,
+  spaceLabel: string,
+): HTMLCanvasElement {
+  const width = Math.max(1280, sourceCanvas.width);
+  const height = Math.max(720, sourceCanvas.height);
+  const out = document.createElement('canvas');
+  out.width = width;
+  out.height = height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return out;
+
+  ctx.drawImage(sourceCanvas, 0, 0, width, height);
+
+  // Subtle bottom vignette strip for watermark legibility
+  const grad = ctx.createLinearGradient(0, height - 130, 0, height);
+  grad.addColorStop(0, 'rgba(7, 13, 22, 0)');
+  grad.addColorStop(1, 'rgba(7, 13, 22, 0.72)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, height - 130, width, 130);
+
+  // Discreet XONE World 3D corner badge (bottom-left)
+  const pad = Math.round(width * 0.025);
+  const boxH = 58;
+  const boxW = 355;
+  const bx = pad;
+  const by = height - boxH - pad;
+
+  drawRoundedRect(ctx, bx, by, boxW, boxH, 14);
+  ctx.fillStyle = 'rgba(11, 19, 32, 0.84)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.42)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Mini X emblem box
+  drawRoundedRect(ctx, bx + 12, by + 11, 36, 36, 9);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#34d399';
+  ctx.font = '700 20px "JetBrains Mono", monospace';
+  ctx.fillText('X', bx + 23, by + 36);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('XONE World 3D · xone.vn', bx + 60, by + 28);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(`${skyLabel} · ${spaceLabel}`, bx + 60, by + 47);
+
+  return out;
+}
+

@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export interface SafeGlbResult {
   scene: THREE.Group;
   bounds: THREE.Box3;
+  animations: THREE.AnimationClip[];
 }
 
 /**
@@ -33,6 +34,34 @@ export function computeSafeObjectBounds(root: THREE.Object3D): THREE.Box3 {
 }
 
 /**
+ * Scales a loaded GLB to targetHeight and places its bottom flush with floorY.
+ */
+export function fitAndGroundObject(
+  object: THREE.Object3D,
+  targetHeight: number,
+  floorY = 0,
+): void {
+  const initialBounds = computeSafeObjectBounds(object);
+  if (initialBounds.isEmpty()) return;
+
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  initialBounds.getSize(size);
+  initialBounds.getCenter(center);
+
+  if (size.y > 0.001 && targetHeight > 0) {
+    const scaleFactor = targetHeight / size.y;
+    object.scale.multiplyScalar(scaleFactor);
+  }
+
+  const scaledBounds = computeSafeObjectBounds(object);
+  scaledBounds.getCenter(center);
+  object.position.x -= center.x;
+  object.position.z -= center.z;
+  object.position.y += floorY - scaledBounds.min.y;
+}
+
+/**
  * Loads an optional GLB asset from assetBaseUrl with MeshoptDecoder and optional DRACOLoader.
  * Returns null silently when assetBaseUrl is omitted or when the asset fails/404s,
  * allowing procedural 3D diorama meshes to render cleanly without runtime errors.
@@ -47,7 +76,11 @@ export async function loadSafeGlb(
 
   const normalizedBase = assetBaseUrl.replace(/\/+$/, '');
   const normalizedPath = relativePath.replace(/^\/+/, '');
-  const url = `${normalizedBase}/${normalizedPath}`;
+  const dedupedPath =
+    normalizedBase.endsWith('/models') && normalizedPath.startsWith('models/')
+      ? normalizedPath.slice('models/'.length)
+      : normalizedPath;
+  const url = `${normalizedBase}/${dedupedPath}`;
 
   const loader = new GLTFLoader();
   try {
@@ -76,9 +109,44 @@ export async function loadSafeGlb(
     });
     const bounds = computeSafeObjectBounds(group);
     dracoLoader?.dispose();
-    return { scene: group, bounds };
+    return {
+      scene: group,
+      bounds,
+      animations: gltf.animations ?? [],
+    };
   } catch {
     dracoLoader?.dispose();
     return null;
   }
+}
+
+/**
+ * Loads an optional equirectangular skybox image (.webp / .jpg) if assetBaseUrl is provided.
+ * Returns null silently on 404 or when running standalone so procedural 360° skies take over.
+ */
+export function loadOptionalSkyTexture(
+  assetBaseUrl: string | undefined,
+  relativeSkyFile: string | undefined,
+): Promise<THREE.Texture | null> {
+  if (!assetBaseUrl || !assetBaseUrl.trim() || !relativeSkyFile) {
+    return Promise.resolve(null);
+  }
+
+  const normalizedBase = assetBaseUrl.replace(/\/+$/, '');
+  const normalizedPath = relativeSkyFile.replace(/^\/+/, '');
+  const url = `${normalizedBase}/${normalizedPath}`;
+
+  return new Promise((resolve) => {
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        resolve(tex);
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
 }

@@ -1,21 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Sparkles, X } from 'lucide-react';
 import { DemoSandboxAdapter } from '../adapters/DemoSandboxAdapter';
 import type {
   AudioBridgeState,
   B2bIndustrySlug,
+  CameraAnglePresetId,
   MusicPersonaResult,
   PerfMode,
   ProjectedZonePin,
+  SceneInteractionToast,
   ShareCardAspect,
   ShowcaseAudioBridge,
   StemId,
   TimeOfDaySlot,
   TourChapter,
+  WorldCustomizationState,
   XoneWorldProps,
   ZoneId,
 } from '../core/types';
 import { ShowcaseTelemetryEvent } from '../core/types';
 import { MUSIC_PERSONAS } from '../core/identityQuiz';
+import {
+  composeSnapshotWithWatermark,
+  downloadCanvasAsPng,
+} from '../core/shareCardCanvas';
+import {
+  DEFAULT_WORLD_CUSTOMIZATION,
+  SKY_PRESET_MAP,
+  SPACE_THEMES,
+  mapIndustryToB2bVariant,
+  mapTimeOfDayToSkyPreset,
+} from '../core/worldPresets';
 import { ZONE_MAP } from '../core/xoneCatalog';
 import { DioramaEngine } from '../three/DioramaEngine';
 import { BottomZoneDock } from './BottomZoneDock';
@@ -25,6 +40,7 @@ import { RecordingModeOverlay } from './RecordingModeOverlay';
 import { ShareCardModal } from './ShareCardModal';
 import { TopBar } from './TopBar';
 import { TourProgressLeaf } from './TourProgressLeaf';
+import { WorldCustomizerDrawer } from './WorldCustomizerDrawer';
 import { ZoneDrawer } from './ZoneDrawer';
 import { AiMarketPanel } from './panels/AiMarketPanel';
 import { AudioStudioPanel } from './panels/AudioStudioPanel';
@@ -36,13 +52,14 @@ export function XoneWorld({
   audioBridge: injectedAudioBridge,
   onNavigate,
   onTelemetry,
-  assetBaseUrl = './models',
+  assetBaseUrl = '.',
   initialZone = 'hub',
 }: XoneWorldProps) {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<DioramaEngine | null>(null);
   const ownedAdapterRef = useRef<DemoSandboxAdapter | null>(null);
   const audioBridgeRef = useRef<ShowcaseAudioBridge | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   if (!audioBridgeRef.current) {
     if (injectedAudioBridge) {
@@ -61,6 +78,14 @@ export function XoneWorld({
   const [drawerOpen, setDrawerOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth > 640 : true,
   );
+  const [customizerOpen, setCustomizerOpen] = useState<boolean>(false);
+  const [customization, setCustomization] = useState<WorldCustomizationState>(
+    DEFAULT_WORLD_CUSTOMIZATION,
+  );
+  const [activeCameraAngle, setActiveCameraAngle] =
+    useState<CameraAnglePresetId | null>('flycam_overview');
+  const [interactionToast, setInteractionToast] = useState<SceneInteractionToast | null>(null);
+
   const [perfMode, setPerfMode] = useState<PerfMode>('auto');
   const [isRecordingMode, setIsRecordingMode] = useState(false);
   const [isTourRunning, setIsTourRunning] = useState(false);
@@ -87,6 +112,25 @@ export function XoneWorld({
     [],
   );
 
+  const showToast = useCallback((toast: SceneInteractionToast) => {
+    setInteractionToast(toast);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setInteractionToast(null);
+      toastTimerRef.current = null;
+    }, 4200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   // Subscribe to Web Audio state changes
   useEffect(() => {
     const unsub = audioBridge.subscribe((next) => setAudioState(next));
@@ -107,8 +151,10 @@ export function XoneWorld({
         audioBridge,
         assetBaseUrl,
         initialZone,
+        initialCustomization: DEFAULT_WORLD_CUSTOMIZATION,
         onZoneSelect: (zone) => {
           setActiveZone(zone);
+          setActiveCameraAngle(null);
           setDrawerOpen(true);
           emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
         },
@@ -117,6 +163,10 @@ export function XoneWorld({
         },
         onPinsProjected: (pins) => {
           setZonePins(pins);
+        },
+        onInteractionToast: (toast) => {
+          showToast(toast);
+          emitTelemetry(ShowcaseTelemetryEvent.CREATURE_INTERACTED, undefined, toast.id);
         },
         onContextLost: () => setContextLost(true),
         onContextRestored: () => setContextLost(false),
@@ -138,9 +188,9 @@ export function XoneWorld({
       ownedAdapterRef.current?.dispose();
       ownedAdapterRef.current = null;
     };
-  }, [audioBridge, assetBaseUrl, initialZone, emitTelemetry]);
+  }, [audioBridge, assetBaseUrl, initialZone, emitTelemetry, showToast]);
 
-  // Keyboard shortcut: Escape exits recording mode or modals
+  // Keyboard shortcut: Escape exits recording mode, modals, or customizer
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -150,16 +200,19 @@ export function XoneWorld({
         else if (isRecordingMode) {
           setIsRecordingMode(false);
           engineRef.current?.setRecordingMode(false);
+        } else if (customizerOpen) {
+          setCustomizerOpen(false);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navPreview, sharePersona, isQuizOpen, isRecordingMode]);
+  }, [navPreview, sharePersona, isQuizOpen, isRecordingMode, customizerOpen]);
 
   const handleSelectZone = useCallback(
     (zone: ZoneId) => {
       setActiveZone(zone);
+      setActiveCameraAngle(null);
       setDrawerOpen(true);
       engineRef.current?.flyToZone(zone);
       emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
@@ -169,8 +222,67 @@ export function XoneWorld({
 
   const handleResetCamera = useCallback(() => {
     setActiveZone('hub');
+    setActiveCameraAngle('flycam_overview');
     engineRef.current?.resetOverview();
   }, []);
+
+  const handleUpdateCustomization = useCallback(
+    (patch: Partial<WorldCustomizationState>) => {
+      setCustomization((prev) => {
+        const next: WorldCustomizationState = { ...prev, ...patch };
+        engineRef.current?.applyCustomization(next);
+        return next;
+      });
+      const firstKey = Object.keys(patch)[0];
+      emitTelemetry(ShowcaseTelemetryEvent.WORLD_CUSTOMIZED, activeZone, firstKey);
+    },
+    [activeZone, emitTelemetry],
+  );
+
+  const handleResetCustomization = useCallback(() => {
+    setCustomization(DEFAULT_WORLD_CUSTOMIZATION);
+    engineRef.current?.applyCustomization(DEFAULT_WORLD_CUSTOMIZATION);
+    emitTelemetry(ShowcaseTelemetryEvent.WORLD_CUSTOMIZED, activeZone, 'reset');
+    showToast({
+      id: 'reset-world',
+      title: 'Đã khôi phục bối cảnh mặc định',
+      message: 'Hoàng hôn Đông Sơn · Vịnh Di Sản và toàn bộ sinh vật đồng hành.',
+      accent: 'emerald',
+    });
+  }, [activeZone, emitTelemetry, showToast]);
+
+  const handleSelectCameraAngle = useCallback(
+    (angleId: CameraAnglePresetId) => {
+      setActiveCameraAngle(angleId);
+      engineRef.current?.flyToCameraAngle(angleId);
+      emitTelemetry(ShowcaseTelemetryEvent.CAMERA_PRESET_CHANGED, activeZone, angleId);
+    },
+    [activeZone, emitTelemetry],
+  );
+
+  const handleCaptureHdSnapshot = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const rawCanvas = engine.renderSnapshotCanvas();
+    const skyCfg = SKY_PRESET_MAP[customization.skyPreset];
+    const spaceCfg = SPACE_THEMES.find((s) => s.id === customization.spaceTheme);
+    const composed = composeSnapshotWithWatermark(
+      rawCanvas,
+      skyCfg?.label ?? 'Hoàng hôn Đông Sơn',
+      spaceCfg?.label ?? 'Vịnh Di Sản',
+    );
+    downloadCanvasAsPng(
+      composed,
+      `xone-world-3d-${customization.skyPreset}-${customization.spaceTheme}.png`,
+    );
+    emitTelemetry(ShowcaseTelemetryEvent.SNAPSHOT_CAPTURED, activeZone, customization.skyPreset);
+    showToast({
+      id: 'snapshot-hd',
+      title: 'Đã lưu ảnh 3D HD (PNG)',
+      message: 'Ảnh chụp toàn cảnh không gian XONE World 3D đã được tải xuống máy.',
+      accent: 'emerald',
+    });
+  }, [customization.skyPreset, customization.spaceTheme, activeZone, emitTelemetry, showToast]);
 
   const handleToggleAudio = useCallback(async () => {
     await audioBridge.togglePlay();
@@ -189,6 +301,10 @@ export function XoneWorld({
       const slot = audioBridge.getState().timeOfDay;
       audioBridge.setMusicalContext(slug, slot);
       engineRef.current?.setB2bMood(slug, slot);
+      setCustomization((prev) => ({
+        ...prev,
+        b2bVariant: mapIndustryToB2bVariant(slug),
+      }));
       emitTelemetry(ShowcaseTelemetryEvent.B2B_INDUSTRY_CHANGED, 'b2b_spaces', slug);
     },
     [audioBridge, emitTelemetry],
@@ -199,6 +315,10 @@ export function XoneWorld({
       const slug = audioBridge.getState().industrySlug;
       audioBridge.setMusicalContext(slug, slot);
       engineRef.current?.setB2bMood(slug, slot);
+      setCustomization((prev) => ({
+        ...prev,
+        skyPreset: mapTimeOfDayToSkyPreset(slot),
+      }));
       emitTelemetry(ShowcaseTelemetryEvent.TIME_OF_DAY_CHANGED, 'b2b_spaces', slot);
     },
     [audioBridge, emitTelemetry],
@@ -278,11 +398,19 @@ export function XoneWorld({
   const handleTourChapterChange = useCallback(
     (chapter: TourChapter) => {
       setActiveZone(chapter.zone);
+      setActiveCameraAngle(null);
       engineRef.current?.flyToZone(chapter.zone);
 
       if (chapter.b2bIndustry && chapter.timeOfDay) {
-        audioBridge.setMusicalContext(chapter.b2bIndustry, chapter.timeOfDay);
-        engineRef.current?.setB2bMood(chapter.b2bIndustry, chapter.timeOfDay);
+        const ind = chapter.b2bIndustry;
+        const slot = chapter.timeOfDay;
+        audioBridge.setMusicalContext(ind, slot);
+        engineRef.current?.setB2bMood(ind, slot);
+        setCustomization((prev) => ({
+          ...prev,
+          b2bVariant: mapIndustryToB2bVariant(ind),
+          skyPreset: mapTimeOfDayToSkyPreset(slot),
+        }));
       }
       if (typeof chapter.masterEnabled === 'boolean') {
         audioBridge.setMastered(chapter.masterEnabled);
@@ -395,13 +523,50 @@ export function XoneWorld({
                       : 'border-emerald-400/80 bg-[#0b1320]/95 text-emerald-200'
                     : isHovered
                       ? 'border-emerald-400/60 bg-[#0b1320]/92 text-white'
-                      : 'border-slate-700/75 bg-[#0b1320]/75 text-slate-200 hover:border-emerald-400/50 hover:text-white'
+                      : 'border-slate-700/75 bg-[#0b1320]/78 text-slate-200 hover:border-emerald-400/50 hover:text-white'
                 }`}
               >
                 {meta.shortLabel}
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* Living Creature / Water / Snapshot floating Vietnamese micro-toast */}
+      {!isRecordingMode && interactionToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 top-[74px] z-30 flex justify-center px-4"
+        >
+          <div
+            className={`pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-2xl ${
+              interactionToast.accent === 'gold'
+                ? 'border-amber-300/55 bg-[#0b1320]/95 text-amber-50'
+                : 'border-emerald-400/55 bg-[#0b1320]/95 text-emerald-50'
+            }`}
+          >
+            <Sparkles
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                interactionToast.accent === 'gold' ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold leading-tight">{interactionToast.title}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                {interactionToast.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInteractionToast(null)}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+              aria-label="Đóng thông báo"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -417,23 +582,39 @@ export function XoneWorld({
           <TopBar
             isPlaying={audioState.isPlaying}
             isTourRunning={isTourRunning}
-            perfMode={perfMode}
+            isCustomizerOpen={customizerOpen}
             currentBpm={audioState.currentBpm}
             onToggleAudio={handleToggleAudio}
             onToggleTour={handleToggleTour}
+            onToggleCustomizer={() => setCustomizerOpen((prev) => !prev)}
             onToggleRecordingMode={handleToggleRecordingMode}
             onOpenQuiz={() => setIsQuizOpen(true)}
             onOpenShareCard={() => setSharePersona(lastPersona)}
-            onPerfModeChange={handlePerfModeChange}
             onResetCamera={handleResetCamera}
           />
 
-          {/* Compact left-bottom orbit hint on desktop (keeps center >= 65% unobstructed) */}
-          <div className="pointer-events-none fixed bottom-20 left-4 z-10 hidden lg:block">
-            <div className="rounded-lg border border-slate-800/80 bg-[#0b1320]/75 px-3 py-1.5 text-[11px] text-slate-400">
-              Kéo chuột xoay đảo · Cuộn thu phóng · Nhấp phân khu để khám phá
+          {/* Left-edge World Studio Customizer Drawer */}
+          <WorldCustomizerDrawer
+            isOpen={customizerOpen}
+            customization={customization}
+            activeCameraAngle={activeCameraAngle}
+            perfMode={perfMode}
+            onClose={() => setCustomizerOpen(false)}
+            onUpdateCustomization={handleUpdateCustomization}
+            onResetCustomization={handleResetCustomization}
+            onSelectCameraAngle={handleSelectCameraAngle}
+            onPerfModeChange={handlePerfModeChange}
+            onCaptureSnapshot={handleCaptureHdSnapshot}
+          />
+
+          {/* Compact left-bottom orbit & interaction hint on desktop */}
+          {!customizerOpen && (
+            <div className="pointer-events-none fixed bottom-20 left-4 z-10 hidden lg:block">
+              <div className="rounded-lg border border-slate-800/80 bg-[#0b1320]/82 px-3 py-1.5 text-[11px] text-slate-400">
+                Kéo xoay đảo · Cuộn thu phóng · Nhấp phân khu, sinh vật hoặc mặt nước
+              </div>
             </div>
-          </div>
+          )}
 
           <ZoneDrawer
             activeZone={activeZone}
