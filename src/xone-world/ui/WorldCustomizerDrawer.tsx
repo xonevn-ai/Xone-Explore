@@ -8,10 +8,12 @@ import {
   Gauge,
   Keyboard,
   Layers,
+  Navigation,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
   SunMoon,
+  Waves,
   Wind,
   X,
 } from 'lucide-react';
@@ -31,6 +33,8 @@ import {
   SKY_PRESETS,
   SPACE_THEMES,
   WEATHER_MODES,
+  WIND_DIRECTION_COMPASS,
+  getVietnameseCompassLabel,
   type QuickMoodPreset,
 } from '../core/worldPresets';
 
@@ -83,10 +87,15 @@ export function WorldCustomizerDrawer({
   if (!isOpen) return null;
 
   const windPercent = Math.round(customization.windStrength * 100);
+  const windDeg = Math.round(((customization.windDirectionDeg % 360) + 360) % 360);
+  const windCompassLabel = getVietnameseCompassLabel(windDeg);
+  const waveSpeedRounded = Number(customization.waveSpeed.toFixed(1));
   const isDefault =
     customization.skyPreset === DEFAULT_WORLD_CUSTOMIZATION.skyPreset &&
     customization.weatherMode === DEFAULT_WORLD_CUSTOMIZATION.weatherMode &&
     Math.abs(customization.windStrength - DEFAULT_WORLD_CUSTOMIZATION.windStrength) < 0.01 &&
+    Math.abs(customization.windDirectionDeg - DEFAULT_WORLD_CUSTOMIZATION.windDirectionDeg) < 1 &&
+    Math.abs(customization.waveSpeed - DEFAULT_WORLD_CUSTOMIZATION.waveSpeed) < 0.05 &&
     customization.spaceTheme === DEFAULT_WORLD_CUSTOMIZATION.spaceTheme &&
     customization.hubVariant === DEFAULT_WORLD_CUSTOMIZATION.hubVariant &&
     customization.b2bVariant === DEFAULT_WORLD_CUSTOMIZATION.b2bVariant &&
@@ -294,6 +303,108 @@ export function WorldCustomizerDrawer({
                 <span>Lặng gió</span>
                 <span>Gió nhẹ</span>
                 <span>Gió vịnh mạnh</span>
+              </div>
+            </section>
+
+            {/* Detailed Wind Direction (8-point compass + 0–360° slider) */}
+            <section className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-900/55 p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label
+                  htmlFor="xone-wind-dir-slider"
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-200"
+                >
+                  <Navigation
+                    className="h-3.5 w-3.5 text-emerald-400 transition-transform duration-150"
+                    style={{ transform: `rotate(${windDeg}deg)` }}
+                  />
+                  <span>Hướng gió thổi</span>
+                </label>
+                <span className="font-mono-num text-[11px] font-semibold text-emerald-300">
+                  {windDeg}° · {windCompassLabel}
+                </span>
+              </div>
+
+              <div
+                className="grid grid-cols-4 gap-1"
+                role="group"
+                aria-label="Chọn nhanh 8 hướng gió"
+              >
+                {WIND_DIRECTION_COMPASS.map((point) => {
+                  const isMatch =
+                    Math.min(
+                      Math.abs(windDeg - point.deg),
+                      360 - Math.abs(windDeg - point.deg),
+                    ) <= 12;
+                  return (
+                    <button
+                      key={point.deg}
+                      type="button"
+                      onClick={() => onUpdateCustomization({ windDirectionDeg: point.deg })}
+                      title={`Hướng ${point.fullLabel} (${point.deg}°)`}
+                      className={`min-h-[32px] rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                        isMatch
+                          ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
+                          : 'border-slate-800/90 bg-[#070d16]/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {point.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div>
+                <input
+                  id="xone-wind-dir-slider"
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={windDeg}
+                  onChange={(e) =>
+                    onUpdateCustomization({ windDirectionDeg: Number(e.target.value) })
+                  }
+                  className="h-2 w-full cursor-pointer accent-emerald-400"
+                />
+                <div className="mt-1 flex justify-between font-mono-num text-[10px] text-slate-500">
+                  <span>0° Bắc</span>
+                  <span>90° Đông</span>
+                  <span>180° Nam</span>
+                  <span>270° Tây</span>
+                </div>
+              </div>
+            </section>
+
+            {/* Water Wave Speed Control */}
+            <section className="rounded-xl border border-slate-800/90 bg-slate-900/55 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <label
+                  htmlFor="xone-wave-speed-slider"
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-200"
+                >
+                  <Waves className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Tốc độ sóng nước vịnh</span>
+                </label>
+                <span className="font-mono-num text-xs font-semibold text-amber-300">
+                  {waveSpeedRounded.toFixed(1)}×
+                </span>
+              </div>
+              <input
+                id="xone-wave-speed-slider"
+                type="range"
+                min={2}
+                max={20}
+                step={1}
+                value={Math.round(waveSpeedRounded * 10)}
+                onChange={(e) =>
+                  onUpdateCustomization({ waveSpeed: Number(e.target.value) / 10 })
+                }
+                className="mt-2.5 h-2 w-full cursor-pointer accent-amber-400"
+              />
+              <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>Êm ả (0.2×)</span>
+                <span>Tiêu chuẩn (1.0×)</span>
+                <span>Sóng mạnh (2.0×)</span>
               </div>
             </section>
 

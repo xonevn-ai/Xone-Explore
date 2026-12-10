@@ -60,6 +60,8 @@ export class FoliageWindSystem {
   private multiSegmentStalks: MultiSegmentStalkRegistration[] = [];
 
   private windStrength = 0.45;
+  private windDirX = Math.sin(THREE.MathUtils.degToRad(45));
+  private windDirZ = -Math.cos(THREE.MathUtils.degToRad(45));
   private weatherMode: WeatherMode = 'fireflies';
   private showSkyLanterns = false;
 
@@ -220,6 +222,13 @@ export class FoliageWindSystem {
     this.windStrength = THREE.MathUtils.clamp(strength, 0, 1);
   }
 
+  public setWindDirectionDeg(deg: number): void {
+    const rad = THREE.MathUtils.degToRad(((deg % 360) + 360) % 360);
+    // 0° = North (-Z), 90° = East (+X), 180° = South (+Z), 270° = West (-X)
+    this.windDirX = Math.sin(rad);
+    this.windDirZ = -Math.cos(rad);
+  }
+
   public setWeatherMode(mode: WeatherMode): void {
     this.weatherMode = mode;
     this.particleInst.visible = mode !== 'clear';
@@ -267,26 +276,26 @@ export class FoliageWindSystem {
   public update(delta: number, elapsed: number, reducedMotion: boolean): void {
     const windFactor = reducedMotion ? 0.15 : 0.18 + this.windStrength * 1.45;
     const gust = Math.sin(elapsed * 0.72) * 0.35 + 0.65;
+    const dirX = this.windDirX;
+    const dirZ = this.windDirZ;
 
     // 1. Single-pivot foliage canopies, flowers, lotus leaves, and hanging lanterns
     for (let i = 0; i < this.swayNodes.length; i += 1) {
       const node = this.swayNodes[i];
       if (!node.object.visible) continue;
       const t = elapsed * node.speed + node.phaseOffset;
-      const primary = Math.sin(t) * gust;
-      const flutter = Math.sin(t * 2.65 + 1.1) * 0.28;
+      const primary = (0.35 + Math.sin(t) * 0.65) * gust;
+      const flutter = Math.sin(t * 2.65 + 1.1) * 0.26;
       const sway = (primary + flutter) * node.amplitude * windFactor;
+      const cross = Math.cos(t * 1.15) * node.amplitude * windFactor * 0.35;
 
-      if (node.isLantern) {
-        node.object.rotation.z = node.baseRotZ + sway * 1.45;
-        node.object.rotation.x = node.baseRotX + Math.cos(t * 0.85) * node.amplitude * windFactor * 0.8;
-      } else {
-        node.object.rotation.z = node.baseRotZ + sway;
-        node.object.rotation.x = node.baseRotX + Math.cos(t * 1.15) * node.amplitude * windFactor * 0.65;
-      }
+      // Project lean cleanly along the 3D wind vector (rotZ tilts along -X, rotX tilts along +Z)
+      const mult = node.isLantern ? 1.4 : 1.0;
+      node.object.rotation.z = node.baseRotZ + (-dirX * sway + dirZ * cross) * mult;
+      node.object.rotation.x = node.baseRotX + (dirZ * sway + dirX * cross) * mult;
     }
 
-    // 2. Multi-segment bamboo & tree stalks (upper segments bend progressively more)
+    // 2. Multi-segment bamboo & tree stalks (upper segments bend progressively along wind direction)
     for (let i = 0; i < this.multiSegmentStalks.length; i += 1) {
       const stalk = this.multiSegmentStalks[i];
       const baseTime = elapsed * stalk.speed + stalk.phaseOffset;
@@ -294,43 +303,45 @@ export class FoliageWindSystem {
         const seg = stalk.segments[s];
         const heightWeight = (s + 1) / stalk.segments.length;
         const lag = s * 0.35;
-        const primary = Math.sin(baseTime - lag) * gust;
+        const primary = (0.3 + Math.sin(baseTime - lag) * 0.7) * gust;
         const flutter = Math.sin((baseTime - lag) * 2.4) * 0.22;
         const bend = (primary + flutter) * stalk.amplitude * heightWeight * windFactor;
-        seg.rotation.z = bend;
-        seg.rotation.x = Math.cos(baseTime * 0.9 - lag) * stalk.amplitude * heightWeight * windFactor * 0.5;
+        const cross = Math.cos(baseTime * 0.9 - lag) * stalk.amplitude * heightWeight * windFactor * 0.28;
+        seg.rotation.z = -dirX * bend + dirZ * cross;
+        seg.rotation.x = dirZ * bend + dirX * cross;
       }
     }
 
-    // 3. Weather particles
+    // 3. Weather particles propelled along active wind vector
     if (this.weatherMode !== 'clear' && !reducedMotion) {
-      const windPushX = 0.4 + this.windStrength * 3.1;
-      const windPushZ = 0.2 + this.windStrength * 1.3;
+      const windSpeed = 0.55 + this.windStrength * 3.35;
+      const windPushX = dirX * windSpeed;
+      const windPushZ = dirZ * windSpeed;
 
       for (let i = 0; i < this.particleCount; i += 1) {
         const p = this.particleData[i];
         if (this.weatherMode === 'light_rain') {
           p.y -= delta * (8.5 + this.windStrength * 3.0);
-          p.x += delta * windPushX * 0.55;
-          p.z += delta * windPushZ * 0.35;
-          if (p.y < -0.2) {
+          p.x += delta * windPushX * 0.72;
+          p.z += delta * windPushZ * 0.72;
+          if (p.y < -0.2 || Math.abs(p.x) > 18 || Math.abs(p.z) > 18) {
             p.y = 9.5 + Math.random() * 4;
             const a = Math.random() * Math.PI * 2;
             const r = 2.5 + Math.random() * 14;
-            p.x = Math.cos(a) * r;
-            p.z = Math.sin(a) * r;
+            p.x = Math.cos(a) * r - dirX * 2.5;
+            p.z = Math.sin(a) * r - dirZ * 2.5;
           }
           _dummy.position.set(p.x, p.y, p.z);
-          _dummy.rotation.set(0, 0, -0.14 * windFactor);
+          _dummy.rotation.set(dirZ * 0.16 * windFactor, 0, -dirX * 0.16 * windFactor);
           _dummy.scale.set(0.22, 2.8, 0.22);
         } else if (this.weatherMode === 'petals') {
           p.y -= delta * (0.55 + (i % 3) * 0.14);
-          p.x += delta * (windPushX * 0.65 + Math.sin(elapsed * 1.6 + p.phase) * 0.45);
-          p.z += delta * (windPushZ * 0.5 + Math.cos(elapsed * 1.3 + p.phase) * 0.35);
+          p.x += delta * (windPushX * 0.72 + Math.sin(elapsed * 1.6 + p.phase) * 0.42);
+          p.z += delta * (windPushZ * 0.72 + Math.cos(elapsed * 1.3 + p.phase) * 0.42);
           if (p.y < 0.05 || Math.abs(p.x) > 16 || Math.abs(p.z) > 16) {
             p.y = 7.5 + Math.random() * 4.5;
-            p.x = -12 + Math.random() * 20;
-            p.z = -12 + Math.random() * 20;
+            p.x = -dirX * 8 + (Math.random() - 0.5) * 20;
+            p.z = -dirZ * 8 + (Math.random() - 0.5) * 20;
           }
           _dummy.position.set(p.x, p.y, p.z);
           _dummy.rotation.set(
@@ -341,9 +352,15 @@ export class FoliageWindSystem {
           _dummy.scale.set(p.scale * 1.35, p.scale * 0.32, p.scale * 0.95);
         } else {
           // Warm fireflies drifting gently around gardens & water
-          const hoverX = p.x + Math.sin(elapsed * 0.65 + p.phase) * (0.65 + this.windStrength * 0.9);
+          const hoverX =
+            p.x +
+            Math.sin(elapsed * 0.65 + p.phase) * (0.65 + this.windStrength * 0.6) +
+            dirX * Math.sin(elapsed * 0.35 + p.phase) * this.windStrength * 0.85;
           const hoverY = 0.6 + ((p.y * 0.5) % 4.5) + Math.sin(elapsed * 1.15 + p.phase) * 0.35;
-          const hoverZ = p.z + Math.cos(elapsed * 0.58 + p.phase) * (0.65 + this.windStrength * 0.7);
+          const hoverZ =
+            p.z +
+            Math.cos(elapsed * 0.58 + p.phase) * (0.65 + this.windStrength * 0.6) +
+            dirZ * Math.sin(elapsed * 0.35 + p.phase) * this.windStrength * 0.85;
           const pulse = 0.45 + 0.55 * (Math.sin(elapsed * 2.8 + p.phase * 3) * 0.5 + 0.5);
           _dummy.position.set(hoverX, hoverY, hoverZ);
           _dummy.rotation.set(0, 0, 0);
@@ -386,16 +403,18 @@ export class FoliageWindSystem {
       }
     }
 
-    // 4. Floating Sky Lanterns for 'Đêm Lễ Hội Đèn Trời'
+    // 4. Floating Sky Lanterns for 'Đêm Lễ Hội Đèn Trời' swaying gently with wind direction
     if (this.showSkyLanterns && !reducedMotion) {
       for (let i = 0; i < this.skyLanterns.length; i += 1) {
         const l = this.skyLanterns[i];
         l.y += delta * l.riseSpeed;
         if (l.y > 20) l.y = 1.6;
-        const driftX = Math.sin(elapsed * 0.45 + l.phase) * (0.7 + this.windStrength * 1.4);
-        const driftZ = Math.cos(elapsed * 0.38 + l.phase) * (0.5 + this.windStrength * 1.1);
+        const swayDrift = Math.sin(elapsed * 0.45 + l.phase) * (0.65 + this.windStrength * 1.15);
+        const driftX = dirX * swayDrift + Math.cos(elapsed * 0.32 + l.phase) * 0.45;
+        const driftZ = dirZ * swayDrift + Math.sin(elapsed * 0.36 + l.phase) * 0.45;
         l.group.position.set(l.x + driftX, l.y, l.z + driftZ);
-        l.group.rotation.z = Math.sin(elapsed * 0.9 + l.phase) * 0.08 * windFactor;
+        l.group.rotation.z = -dirX * Math.sin(elapsed * 0.9 + l.phase) * 0.09 * windFactor;
+        l.group.rotation.x = dirZ * Math.sin(elapsed * 0.9 + l.phase) * 0.09 * windFactor;
       }
     }
   }

@@ -322,10 +322,33 @@ export const QUICK_MOOD_PRESETS: QuickMoodPreset[] = [
   },
 ];
 
+export const WIND_DIRECTION_COMPASS: Array<{
+  deg: number;
+  shortLabel: string;
+  fullLabel: string;
+}> = [
+  { deg: 0, shortLabel: 'B', fullLabel: 'Bắc' },
+  { deg: 45, shortLabel: 'ĐB', fullLabel: 'Đông Bắc' },
+  { deg: 90, shortLabel: 'Đ', fullLabel: 'Đông' },
+  { deg: 135, shortLabel: 'ĐN', fullLabel: 'Đông Nam' },
+  { deg: 180, shortLabel: 'N', fullLabel: 'Nam' },
+  { deg: 225, shortLabel: 'TN', fullLabel: 'Tây Nam' },
+  { deg: 270, shortLabel: 'T', fullLabel: 'Tây' },
+  { deg: 315, shortLabel: 'TB', fullLabel: 'Tây Bắc' },
+];
+
+export function getVietnameseCompassLabel(deg: number): string {
+  const normalized = ((deg % 360) + 360) % 360;
+  const idx = Math.round(normalized / 45) % 8;
+  return WIND_DIRECTION_COMPASS[idx]?.fullLabel ?? 'Đông Bắc';
+}
+
 export const DEFAULT_WORLD_CUSTOMIZATION: WorldCustomizationState = {
   skyPreset: 'dong_son_sunset',
   weatherMode: 'fireflies',
   windStrength: 0.45,
+  windDirectionDeg: 45,
+  waveSpeed: 1.0,
   spaceTheme: 'heritage_bay',
   hubVariant: 'x_gate_vinyl',
   b2bVariant: 'cafe_acoustic',

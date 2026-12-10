@@ -68,6 +68,8 @@ export interface WorldCustomizationState {
   skyPreset: SkyPresetId;
   weatherMode: WeatherMode;
   windStrength: number; // 0..1
+  windDirectionDeg: number; // 0..360 degrees (0 = North, 90 = East)
+  waveSpeed: number; // 0.2..2.0 multiplier
   spaceTheme: SpaceThemeId;
   hubVariant: HubVariantId;
   b2bVariant: B2bVariantId;

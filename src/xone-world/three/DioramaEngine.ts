@@ -643,9 +643,12 @@ export class DioramaEngine {
     this.windSystem.setShowSkyLanterns(sky.showSkyLanterns);
     this.fireworksSystem.setSkyPreset(next.skyPreset);
 
-    // Weather & Wind
+    // Weather, Wind Direction & Wave Speed
     this.windSystem.setWeatherMode(next.weatherMode);
     this.windSystem.setWindStrength(next.windStrength);
+    this.windSystem.setWindDirectionDeg(next.windDirectionDeg);
+    this.skyWater.setWindDirectionDeg(next.windDirectionDeg);
+    this.skyWater.setWaveSpeed(next.waveSpeed);
 
     // Space Environment Theme
     this.skyWater.applySpaceTheme(next.spaceTheme, next.skyPreset);
@@ -867,6 +870,7 @@ export class DioramaEngine {
       3.0,
       delta,
     );
+    this.skyWater.syncSunLight(this.keyLight.position, this.keyLight.color);
 
     _currentB2bColor.lerp(_targetB2bColor, lerpAlpha);
     this.handles.b2bAccentLight.color.copy(_currentB2bColor);

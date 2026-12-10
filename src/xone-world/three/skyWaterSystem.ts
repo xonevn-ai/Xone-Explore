@@ -275,6 +275,18 @@ export class SkyWaterSystem {
 
   private waterMat: THREE.MeshPhysicalMaterial;
   private waterNormalA: THREE.CanvasTexture;
+  private waterNormalB: THREE.CanvasTexture;
+  private waterBounceLight: THREE.PointLight;
+  private waterUniforms = {
+    uWaterTime: { value: 0 },
+    uWindDir: { value: new THREE.Vector2(Math.sin(Math.PI / 4), -Math.cos(Math.PI / 4)) },
+    uWaveSpeed: { value: 1.0 },
+    uSunDir: { value: new THREE.Vector3(-24, 11, -18).normalize() },
+    uSunColor: { value: new THREE.Color('#ffbe6b') },
+    uShallowColor: { value: new THREE.Color('#155e63') },
+    uFresnelColor: { value: new THREE.Color('#f6a861') },
+    uHeritageBoost: { value: 1.0 },
+  };
   private stageBeams: {
     group: THREE.Group;
     pivots: THREE.Group[];
@@ -286,8 +298,13 @@ export class SkyWaterSystem {
   private skyLoadNonce = 0;
 
   private activeSpaceTheme: SpaceThemeId = 'heritage_bay';
+  private activeSkyPreset: SkyPresetId = 'dong_son_sunset';
   private stageBeamsEnabled = true;
   private waterAnimEnabled = true;
+  private waveSpeed = 1.0;
+  private windDirX = Math.sin(THREE.MathUtils.degToRad(45));
+  private windDirZ = -Math.cos(THREE.MathUtils.degToRad(45));
+  private waterPhase = 0;
   private disposed = false;
 
   constructor(
@@ -303,18 +320,116 @@ export class SkyWaterSystem {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.pmrem.compileEquirectangularShader();
 
-    // Infinite animated reflective water surface (radius = 110m)
+    // Infinite animated reflective water surface (radius = 112m) with dual cross-ripples & Heritage Bay optical shader
     this.waterNormalA = createWaterNormalTexture(maxAnisotropy);
+    this.waterNormalB = createWaterNormalTexture(maxAnisotropy);
+    this.waterNormalB.repeat.set(34, 34);
+    this.waterNormalB.offset.set(0.37, 0.61);
+
     this.waterMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color('#0c2738'),
-      roughness: 0.14,
-      metalness: 0.42,
-      clearcoat: isSoftwareGl ? 0 : 0.85,
-      clearcoatRoughness: 0.12,
+      roughness: 0.085,
+      metalness: 0.56,
+      ior: 1.333,
+      reflectivity: 0.95,
+      clearcoat: isSoftwareGl ? 0 : 1.0,
+      clearcoatRoughness: 0.055,
+      clearcoatNormalMap: isSoftwareGl ? null : this.waterNormalB,
+      clearcoatNormalScale: new THREE.Vector2(0.28, 0.28),
       normalMap: this.waterNormalA,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.95,
     });
+
+    const waterUniforms = this.waterUniforms;
+    this.waterMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
+      shader.uniforms.uWindDir = waterUniforms.uWindDir;
+      shader.uniforms.uWaveSpeed = waterUniforms.uWaveSpeed;
+      shader.uniforms.uSunDir = waterUniforms.uSunDir;
+      shader.uniforms.uSunColor = waterUniforms.uSunColor;
+      shader.uniforms.uShallowColor = waterUniforms.uShallowColor;
+      shader.uniforms.uFresnelColor = waterUniforms.uFresnelColor;
+      shader.uniforms.uHeritageBoost = waterUniforms.uHeritageBoost;
+
+      shader.vertexShader =
+        'varying vec3 vWaterWorldPos;\n' +
+        shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
+
+      shader.fragmentShader =
+        `uniform float uWaterTime;
+        uniform vec2 uWindDir;
+        uniform float uWaveSpeed;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uShallowColor;
+        uniform vec3 uFresnelColor;
+        uniform float uHeritageBoost;
+        varying vec3 vWaterWorldPos;\n` +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          {
+            vec3 wViewDir = normalize(cameraPosition - vWaterWorldPos);
+            vec2 wp = vWaterWorldPos.xz;
+            float wTime = uWaterTime;
+
+            // Dual directional wave interference aligned to wind direction & wave speed
+            vec2 dA = normalize(uWindDir + vec2(0.0001, 0.0));
+            vec2 dB = vec2(-dA.y * 0.65 + dA.x * 0.76, dA.x * 0.65 + dA.y * 0.76);
+            float w1 = sin(dot(wp, dA) * 0.72 - wTime * 2.1 + cos(dot(wp, dB) * 0.42 + wTime * 1.1));
+            float w2 = cos(dot(wp, dB) * 1.08 - wTime * 2.65 + sin(dot(wp, dA) * 0.65 - wTime * 0.9));
+            float w3 = sin(dot(wp, dA * 1.65 - dB * 0.9) * 1.45 - wTime * 3.4);
+
+            vec3 waveN = normalize(vec3(
+              (w1 * 0.14 + w3 * 0.09) * dA.x + w2 * 0.12 * dB.x,
+              1.0,
+              (w1 * 0.14 + w3 * 0.09) * dA.y + w2 * 0.12 * dB.y
+            ));
+
+            // Grazing-angle sky Fresnel reflection boost
+            float ndotv = clamp(dot(waveN, wViewDir), 0.0, 1.0);
+            float fresnel = pow(1.0 - ndotv, 3.2);
+
+            // Crisp sun/moon specular glitter dancing over Heritage Bay ripples
+            vec3 sunL = normalize(uSunDir);
+            vec3 halfVec = normalize(sunL + wViewDir);
+            float specBroad = pow(max(dot(waveN, halfVec), 0.0), 38.0);
+            float specSparkle = pow(max(dot(waveN, halfVec), 0.0), 180.0);
+            float glitterMask = smoothstep(0.32, 0.92, (w1 * 0.5 + 0.5) * (w3 * 0.5 + 0.5) + 0.28);
+
+            // Coastal emerald shallows & sunlit caustic veins encircling the island
+            float radialDist = length(wp);
+            float shoreBand = smoothstep(26.0, 9.5, radialDist) * smoothstep(6.2, 10.2, radialDist);
+            float caustic = pow(
+              clamp(
+                0.5 + 0.5 * sin(dot(wp, dA) * 1.35 - wTime * 1.9) * cos(dot(wp, dB) * 1.45 + wTime * 1.5),
+                0.0,
+                1.0
+              ),
+              2.4
+            );
+
+            // Warm golden shimmer from Bến Trống Đồng cove & pier lights
+            float coveDist = length(wp - vec2(6.2, 5.8));
+            float coveGlow = smoothstep(13.5, 2.2, coveDist) * (0.65 + 0.35 * sin(wTime * 2.2 + w2 * 2.0));
+
+            float hBoost = uHeritageBoost;
+            vec3 bayGlow = vec3(0.0);
+            bayGlow += uFresnelColor * fresnel * (0.16 + 0.34 * hBoost);
+            bayGlow += uSunColor * (specBroad * (0.28 + 0.4 * hBoost) + specSparkle * glitterMask * (0.85 + 1.05 * hBoost));
+            bayGlow += uShallowColor * shoreBand * (0.12 + caustic * 0.3) * (0.35 + 0.85 * hBoost);
+            bayGlow += vec3(1.0, 0.78, 0.32) * coveGlow * 0.26 * hBoost;
+
+            totalEmissiveRadiance += bayGlow;
+          }`,
+        );
+    };
+    this.waterMat.customProgramCacheKey = () => 'xone_heritage_bay_water_v2';
 
     const waterGeo = new THREE.CircleGeometry(112, 72);
     waterGeo.rotateX(-Math.PI / 2);
@@ -324,6 +439,11 @@ export class SkyWaterSystem {
     this.waterMesh.userData.isWater = true;
     this.waterMesh.layers.enable(2);
     this.group.add(this.waterMesh);
+
+    // Subtle upward water-reflection bounce light illuminating Heritage cliffs & wooden pier
+    this.waterBounceLight = new THREE.PointLight('#f6a861', 2.2, 34, 1.6);
+    this.waterBounceLight.position.set(5.2, 0.85, 6.2);
+    this.group.add(this.waterBounceLight);
 
     // Distant Karst Limestone Mountains (Vịnh Di Sản horizon)
     this.karstProceduralGroup = createKarstMountainsGroup();
@@ -354,6 +474,7 @@ export class SkyWaterSystem {
   }
 
   public applySkyPreset(presetId: SkyPresetId): void {
+    this.activeSkyPreset = presetId;
     const preset = SKY_PRESET_MAP[presetId] ?? SKY_PRESET_MAP.dong_son_sunset;
     const nonce = ++this.skyLoadNonce;
 
@@ -361,7 +482,7 @@ export class SkyWaterSystem {
     const procTex = createProceduralEquirectSky(presetId);
     this.setEnvironmentFromEquirect(procTex);
 
-    // Update water hue to match sky unless overridden by Night Mirror / Concert Arena
+    // Update water hue & shader reflection colors to match sky
     this.refreshWaterLook(presetId);
 
     // Optionally upgrade to real 4K CC0 equirectangular file if present at assetBaseUrl
@@ -379,39 +500,76 @@ export class SkyWaterSystem {
   public applySpaceTheme(theme: SpaceThemeId, currentSkyId?: SkyPresetId): void {
     this.activeSpaceTheme = theme;
     this.karstGroup.visible = theme === 'heritage_bay' || theme === 'tropical_garden';
-    this.refreshWaterLook(currentSkyId ?? 'dong_son_sunset');
+    this.refreshWaterLook(currentSkyId ?? this.activeSkyPreset);
     this.updateBeamVisibility();
   }
 
   private refreshWaterLook(skyId: SkyPresetId): void {
     const sky = SKY_PRESET_MAP[skyId] ?? SKY_PRESET_MAP.dong_son_sunset;
 
+    this.waterUniforms.uSunDir.value
+      .set(sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2])
+      .normalize();
+    this.waterUniforms.uSunColor.value.set(sky.sunHex);
+    this.waterUniforms.uShallowColor.value.set(sky.waterShallowHex);
+    this.waterUniforms.uFresnelColor.value.set(sky.waterFresnelHex);
+    this.waterBounceLight.color.set(sky.waterFresnelHex);
+
     if (this.activeSpaceTheme === 'night_mirror') {
       this.waterMat.color.set('#050912');
-      this.waterMat.roughness = 0.05;
-      this.waterMat.metalness = 0.82;
+      this.waterMat.roughness = 0.045;
+      this.waterMat.metalness = 0.84;
+      this.waterMat.clearcoatRoughness = 0.04;
       this.waterMat.normalScale.set(0.12, 0.12);
-      this.waterMat.envMapIntensity = 1.85;
+      this.waterMat.envMapIntensity = 2.0;
+      this.waterUniforms.uHeritageBoost.value = 0.25;
+      this.waterBounceLight.intensity = 1.05;
     } else if (this.activeSpaceTheme === 'concert_arena') {
       this.waterMat.color.set('#09101c');
-      this.waterMat.roughness = 0.11;
-      this.waterMat.metalness = 0.72;
+      this.waterMat.roughness = 0.1;
+      this.waterMat.metalness = 0.74;
+      this.waterMat.clearcoatRoughness = 0.08;
       this.waterMat.normalScale.set(0.08, 0.08);
-      this.waterMat.envMapIntensity = 1.65;
+      this.waterMat.envMapIntensity = 1.75;
+      this.waterUniforms.uHeritageBoost.value = 0.18;
+      this.waterBounceLight.intensity = 0.9;
     } else if (this.activeSpaceTheme === 'tropical_garden') {
       this.waterMat.color.set(sky.waterShallowHex);
-      this.waterMat.roughness = 0.16;
-      this.waterMat.metalness = 0.34;
-      this.waterMat.normalScale.set(0.45, 0.45);
-      this.waterMat.envMapIntensity = 1.3;
-    } else {
-      // heritage_bay
-      this.waterMat.color.set(sky.waterDeepHex);
-      this.waterMat.roughness = 0.14;
-      this.waterMat.metalness = 0.46;
+      this.waterMat.roughness = 0.13;
+      this.waterMat.metalness = 0.42;
+      this.waterMat.clearcoatRoughness = 0.09;
       this.waterMat.normalScale.set(0.42, 0.42);
-      this.waterMat.envMapIntensity = 1.45;
+      this.waterMat.envMapIntensity = 1.55;
+      this.waterUniforms.uHeritageBoost.value = 0.55;
+      this.waterBounceLight.intensity = 1.5;
+    } else {
+      // heritage_bay — heightened luminous emerald-gold reflections, crisp Fresnel & sunlit caustics
+      this.waterMat.color.set(sky.waterDeepHex);
+      this.waterMat.roughness = 0.085;
+      this.waterMat.metalness = 0.56;
+      this.waterMat.clearcoatRoughness = 0.055;
+      this.waterMat.normalScale.set(0.42, 0.42);
+      this.waterMat.envMapIntensity = 2.05;
+      this.waterUniforms.uHeritageBoost.value = 1.0;
+      this.waterBounceLight.intensity = 2.4;
     }
+  }
+
+  public setWindDirectionDeg(deg: number): void {
+    const rad = THREE.MathUtils.degToRad(((deg % 360) + 360) % 360);
+    this.windDirX = Math.sin(rad);
+    this.windDirZ = -Math.cos(rad);
+    this.waterUniforms.uWindDir.value.set(this.windDirX, this.windDirZ);
+  }
+
+  public setWaveSpeed(speed: number): void {
+    this.waveSpeed = THREE.MathUtils.clamp(speed, 0.2, 2.0);
+    this.waterUniforms.uWaveSpeed.value = this.waveSpeed;
+  }
+
+  public syncSunLight(position: THREE.Vector3, color: THREE.Color): void {
+    this.waterUniforms.uSunDir.value.copy(position).normalize();
+    this.waterUniforms.uSunColor.value.copy(color);
   }
 
   public setStageBeamsEnabled(enabled: boolean): void {
@@ -434,16 +592,38 @@ export class SkyWaterSystem {
     audioEnergy: number,
     reducedMotion: boolean,
   ): void {
-    // Animate water ripple normal map smoothly with wind
+    // Animate dual water ripple normal maps smoothly along wind direction & wave speed
     if (this.waterAnimEnabled && !reducedMotion) {
-      const speed = 0.035 + windStrength * 0.085;
-      this.waterNormalA.offset.x = (this.waterNormalA.offset.x + delta * speed) % 1;
-      this.waterNormalA.offset.y = (this.waterNormalA.offset.y + delta * speed * 0.62) % 1;
+      const effectiveSpeed = (0.032 + windStrength * 0.075) * this.waveSpeed;
+      this.waterPhase += delta * this.waveSpeed;
+      this.waterUniforms.uWaterTime.value = this.waterPhase;
+
+      // Primary swells travel along the wind vector; secondary capillary ripples cross at an oblique angle
+      const dirX = this.windDirX;
+      const dirZ = this.windDirZ;
+      this.waterNormalA.offset.x = (this.waterNormalA.offset.x + delta * effectiveSpeed * dirX) % 1;
+      this.waterNormalA.offset.y = (this.waterNormalA.offset.y + delta * effectiveSpeed * dirZ) % 1;
+
+      const crossX = dirX * 0.72 - dirZ * 0.69;
+      const crossZ = dirX * 0.69 + dirZ * 0.72;
+      this.waterNormalB.offset.x =
+        (this.waterNormalB.offset.x - delta * effectiveSpeed * 0.68 * crossX) % 1;
+      this.waterNormalB.offset.y =
+        (this.waterNormalB.offset.y - delta * effectiveSpeed * 0.68 * crossZ) % 1;
+
+      const waveChop = 0.78 + this.waveSpeed * 0.24;
       const rippleScale =
         this.activeSpaceTheme === 'night_mirror' || this.activeSpaceTheme === 'concert_arena'
-          ? 0.08 + windStrength * 0.08
-          : 0.25 + windStrength * 0.42;
+          ? (0.07 + windStrength * 0.08) * waveChop
+          : (0.24 + windStrength * 0.42) * waveChop;
       this.waterMat.normalScale.set(rippleScale, rippleScale);
+      this.waterMat.clearcoatNormalScale.set(rippleScale * 0.62, rippleScale * 0.62);
+
+      // Gentle caustic shimmer on Heritage Bay water bounce light
+      if (this.activeSpaceTheme === 'heritage_bay') {
+        this.waterBounceLight.intensity =
+          2.25 + Math.sin(this.waterPhase * 2.1) * 0.35 + audioEnergy * 0.45;
+      }
     }
 
     // Volumetric stage beams sweep smoothly (more dynamic in Concert Arena mode)
@@ -471,6 +651,7 @@ export class SkyWaterSystem {
     this.currentEnvRT?.dispose();
     this.pmrem.dispose();
     this.waterNormalA.dispose();
+    this.waterNormalB.dispose();
 
     this.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
