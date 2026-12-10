@@ -1,6 +1,7 @@
 import { ArrowUpRight, ShieldCheck, Sliders, Volume2 } from 'lucide-react';
 import type { StemId, StemStateMap } from '../../core/types';
 import { ON_DEVICE_AI_TOOLS } from '../../core/xoneCatalog';
+import { ZoneVisualBanner } from './ZoneVisualBanner';
 
 interface AudioStudioPanelProps {
   isPlaying: boolean;
@@ -37,6 +38,13 @@ export function AudioStudioPanel({
 
   return (
     <div className="space-y-4">
+      <ZoneVisualBanner
+        src="./images/zone-studio.jpg"
+        alt="XONE Audio Studio DAW Web"
+        badge="WebGPU · WASM"
+        caption="Phòng thu đa rãnh & tách 4 stems chạy trực tiếp trên trình duyệt"
+      />
+
       {/* Privacy guarantee */}
       <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-3">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />

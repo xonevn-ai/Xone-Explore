@@ -24,7 +24,7 @@ export function ZoneDrawer({
   return (
     <aside
       aria-label={zone.title}
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-20 flex max-h-[68vh] flex-col rounded-t-2xl border-t border-emerald-500/25 bg-[#0b1320]/90 shadow-2xl sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-20 sm:max-h-none sm:w-[368px] sm:rounded-2xl sm:border lg:w-[392px]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-20 flex max-h-[68vh] flex-col rounded-t-2xl border-t border-emerald-500/25 bg-[#0b1320]/90 shadow-2xl sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-[76px] sm:max-h-none sm:w-[368px] sm:rounded-2xl sm:border lg:w-[392px]"
     >
       {/* Mobile sheet handle */}
       <div className="flex justify-center pt-2 sm:hidden" aria-hidden="true">

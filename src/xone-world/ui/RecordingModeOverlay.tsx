@@ -47,7 +47,10 @@ export function RecordingModeOverlay({
       </div>
 
       {/* Discreet hover/tap control bar to switch framing guide, toggle tour, or exit */}
-      <div className="fixed right-4 top-4 z-30 flex items-center gap-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100">
+      <div
+        data-recording-controls="true"
+        className="fixed right-4 top-4 z-30 flex items-center gap-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100"
+      >
         <div className="hidden sm:flex items-center gap-1 rounded-xl border border-slate-700/70 bg-[#0b1320]/80 p-1">
           <Frame className="ml-1.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           {(['none', '16:9', '9:16'] as FrameGuide[]).map((mode) => (

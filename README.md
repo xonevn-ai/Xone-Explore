@@ -9,9 +9,17 @@
 >
 > *English summary: Open-source interactive 3D showcase built with React 19, TypeScript, Tailwind CSS v4, Three.js, and pure Web Audio API synthesis. Runs 100% client-side with zero API keys or external media dependencies.*
 
+![XONE World 3D — Toàn cảnh đảo nổi tương tác](./docs/images/01-overview-hub.png)
+
+| Không gian B2B & Cafe 3D | Di sản Bến Trống Đồng 3D |
+| :---: | :---: |
+| ![Không gian B2B XONE](./docs/images/02-b2b-studio.png) | ![Bến Trống Đồng 3D](./docs/images/03-ben-trong-dong-3d.png) |
+
 ---
 
-## 5 Phân khu trên Đảo Nổi XONE World 3D
+## 5 Phân khu & 11 Mô hình 3D thật trên Đảo Nổi XONE World 3D
+
+Tích hợp sẵn **11 mô hình `.glb` thật** (bục & biển neon XONE MEDIA, bộ bàn ghế acoustic, bàn DJ/Studio 4-deck, tinh thể pha lê AI, trống đồng Đông Sơn, nhà sàn Lạc Việt, tre làng, chim Lạc, cây xanh CC0) tự động fallback sang hình khối thủ tục tức thì nếu ngoại tuyến:
 
 | Phân khu | Nội dung tương tác | Liên kết thực tế trên XONE |
 | :--- | :--- | :--- |

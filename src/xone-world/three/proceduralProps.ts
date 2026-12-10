@@ -6,6 +6,17 @@ export interface ProceduralDioramaHandles {
   hitTargets: THREE.Mesh[];
   zoneRings: Record<ZoneId, THREE.Mesh>;
   zoneAnchors: Record<ZoneId, THREE.Vector3>;
+  // Zone containers & optional replaceable placeholders for real GLB mounts
+  hubGroup: THREE.Group;
+  b2bGroup: THREE.Group;
+  studioGroup: THREE.Group;
+  aiGroup: THREE.Group;
+  heritageGroup: THREE.Group;
+  b2bFurniturePlaceholder: THREE.Group;
+  studioDeskPlaceholder: THREE.Group;
+  heritageDrumPlaceholder: THREE.Group;
+  heritageHousePlaceholder: THREE.Group;
+  heritageBambooPlaceholder: THREE.Mesh;
   // Hub animated elements
   hubWaveRings: THREE.Mesh[];
   hubVinylDisc: THREE.Group;
@@ -677,7 +688,8 @@ export function buildProceduralDiorama(
     b2bGroup.add(p);
   });
 
-  // Cozy cafe table + glowing table lamp + 2 modern chairs
+  // Cozy cafe table + glowing table lamp + 2 modern chairs (replaceable by cafe-set.glb)
+  const b2bFurniturePlaceholder = new THREE.Group();
   const tableTop = new THREE.Mesh(
     new THREE.CylinderGeometry(0.68, 0.68, 0.07, 24),
     new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.42, metalness: 0.1 }),
@@ -686,7 +698,7 @@ export function buildProceduralDiorama(
   tableTop.castShadow = true;
   const tableStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 0.72, 14), pillarMat);
   tableStem.position.set(0, 0.56, 0.15);
-  b2bGroup.add(tableTop, tableStem);
+  b2bFurniturePlaceholder.add(tableTop, tableStem);
 
   const b2bLanternMat = new THREE.MeshStandardMaterial({
     color: 0xfde68a,
@@ -696,9 +708,9 @@ export function buildProceduralDiorama(
   });
   const tableLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.24, 16), b2bLanternMat);
   tableLamp.position.set(0, 1.1, 0.15);
-  b2bGroup.add(tableLamp);
+  b2bFurniturePlaceholder.add(tableLamp);
 
-  // 2 Hanging warm pendant lanterns
+  // 2 Hanging warm pendant lanterns (always kept)
   [-1.0, 1.0].forEach((lx) => {
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 6), pillarMat);
     cord.position.set(lx, 2.26, 0.2);
@@ -721,8 +733,9 @@ export function buildProceduralDiorama(
     backrest.position.set(cx + (cx < 0 ? -0.26 : 0.26), 0.9, 0.18);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.44, 8), pillarMat);
     leg.position.set(cx, 0.4, 0.18);
-    b2bGroup.add(seat, backrest, leg);
+    b2bFurniturePlaceholder.add(seat, backrest, leg);
   });
+  b2bGroup.add(b2bFurniturePlaceholder);
 
   // Dynamic overhead accent point light for B2B industry & time-of-day shifts
   const b2bAccentLight = new THREE.PointLight(0xf59e0b, 3.2, 9.5, 1.6);
@@ -745,7 +758,8 @@ export function buildProceduralDiorama(
   studioStage.receiveShadow = true;
   studioGroup.add(studioStage);
 
-  // Mixing desk chassis + angled control surface
+  // Mixing desk chassis + angled control surface (replaceable by dj-studio-booth.glb)
+  const studioDeskPlaceholder = new THREE.Group();
   const deskBody = new THREE.Mesh(
     new THREE.BoxGeometry(2.9, 0.82, 1.25),
     new THREE.MeshStandardMaterial({ color: 0x142033, roughness: 0.38, metalness: 0.55 }),
@@ -766,7 +780,8 @@ export function buildProceduralDiorama(
   );
   consoleSurface.rotation.x = -Math.PI / 2 + 0.24;
   consoleSurface.position.set(0, 1.09, 0.47);
-  studioGroup.add(deskBody, consoleSurface);
+  studioDeskPlaceholder.add(deskBody, consoleSurface);
+  studioGroup.add(studioDeskPlaceholder);
 
   // Studio acoustic trim strip (brightens on Master BS.1770-5)
   const studioTrimMat = new THREE.MeshStandardMaterial({
@@ -777,7 +792,7 @@ export function buildProceduralDiorama(
   });
   const deskTrim = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.06, 0.06), studioTrimMat);
   deskTrim.position.set(0, 1.05, 1.08);
-  studioGroup.add(deskTrim);
+  studioDeskPlaceholder.add(deskTrim);
 
   // Twin angled studio monitors on stands
   [-1.72, 1.72].forEach((mx) => {
@@ -1221,6 +1236,16 @@ export function buildProceduralDiorama(
     hitTargets,
     zoneRings,
     zoneAnchors,
+    hubGroup,
+    b2bGroup,
+    studioGroup,
+    aiGroup,
+    heritageGroup,
+    b2bFurniturePlaceholder,
+    studioDeskPlaceholder,
+    heritageDrumPlaceholder: drumGroup,
+    heritageHousePlaceholder: stiltHouse,
+    heritageBambooPlaceholder: bambooInst,
     hubWaveRings,
     hubVinylDisc,
     hubEmblem,

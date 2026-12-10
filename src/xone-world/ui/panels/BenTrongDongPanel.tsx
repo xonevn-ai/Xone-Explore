@@ -1,5 +1,6 @@
 import { ArrowUpRight, Compass, HeartHandshake, MessageSquareHeart } from 'lucide-react';
 import { ENTERTAINMENT_HUB_GAMES } from '../../core/xoneCatalog';
+import { ZoneVisualBanner } from './ZoneVisualBanner';
 
 interface BenTrongDongPanelProps {
   onNavigateRequest: (path: string, title: string, description?: string) => void;
@@ -10,6 +11,14 @@ export function BenTrongDongPanel({
 }: BenTrongDongPanelProps) {
   return (
     <div className="space-y-4">
+      <ZoneVisualBanner
+        src="./images/zone-ben-trong-dong.jpg"
+        alt="Game 3D Bến Trống Đồng — Lời Thề Mùa Nước Lên"
+        badge="Di sản Lạc Việt 3D"
+        caption="Bến Trống Đồng 3D — dự án nguồn cội dân tộc dựng cùng Three.js & AI"
+        accent="amber"
+      />
+
       {/* Authentic grassroots heritage story card */}
       <div className="rounded-xl border border-amber-400/35 bg-amber-400/8 p-3.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">

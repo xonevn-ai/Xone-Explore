@@ -17,6 +17,7 @@ import {
   calculateB2bPricing,
   formatVnd,
 } from '../../core/xoneCatalog';
+import { ZoneVisualBanner } from './ZoneVisualBanner';
 
 interface B2bSpacesPanelProps {
   industrySlug: B2bIndustrySlug;
@@ -82,6 +83,13 @@ export function B2bSpacesPanel({
 
   return (
     <div className="space-y-4">
+      <ZoneVisualBanner
+        src="./images/zone-b2b.jpg"
+        alt="Không gian nhạc nền thương mại B2B XONE"
+        badge="11 Ngành Không Gian"
+        caption="Nhạc nền hợp pháp theo khung giờ cho quán cafe, nhà hàng, spa, gym…"
+      />
+
       {/* 11 B2B Industries selector */}
       <div>
         <div className="flex items-center justify-between text-xs">

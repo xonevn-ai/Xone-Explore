@@ -5,6 +5,7 @@ import {
   simulateAiCritic,
   type SimulatedTrackConcept,
 } from '../../core/xoneCatalog';
+import { ZoneVisualBanner } from './ZoneVisualBanner';
 
 interface AiMarketPanelProps {
   onCriticSimulated: () => void;
@@ -38,6 +39,13 @@ export function AiMarketPanel({
 
   return (
     <div className="space-y-4">
+      <ZoneVisualBanner
+        src="./images/zone-ai-market.jpg"
+        alt="Sáng tạo AI & Sàn Nhạc XONE Media"
+        badge="Sáng tạo & Sàn Nhạc"
+        caption="AI Critic 11 tiêu chí, Songwriters 2026 & 4 gói giấy phép KHÔNG độc quyền"
+      />
+
       {/* Interactive AI Critic 11-criteria mini simulator */}
       <div className="rounded-xl border border-emerald-500/25 bg-[#070d16]/90 p-3.5">
         <div className="flex items-center justify-between">
