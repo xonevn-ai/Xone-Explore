@@ -73,6 +73,7 @@ export function XoneWorld({
     description?: string;
   } | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [zonePins, setZonePins] = useState<ProjectedZonePin[]>([]);
   const [audioState, setAudioState] = useState<AudioBridgeState>(() => audioBridge.getState());
 
@@ -99,26 +100,36 @@ export function XoneWorld({
     const container = canvasMountRef.current;
     if (!container) return;
 
-    const engine = new DioramaEngine({
-      container,
-      audioBridge,
-      assetBaseUrl,
-      initialZone,
-      onZoneSelect: (zone) => {
-        setActiveZone(zone);
-        setDrawerOpen(true);
-        emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
-      },
-      onZoneHover: (zone) => {
-        setHoveredZone(zone);
-      },
-      onPinsProjected: (pins) => {
-        setZonePins(pins);
-      },
-      onContextLost: () => setContextLost(true),
-      onContextRestored: () => setContextLost(false),
-    });
+    let engine: DioramaEngine;
+    try {
+      engine = new DioramaEngine({
+        container,
+        audioBridge,
+        assetBaseUrl,
+        initialZone,
+        onZoneSelect: (zone) => {
+          setActiveZone(zone);
+          setDrawerOpen(true);
+          emitTelemetry(ShowcaseTelemetryEvent.ZONE_SELECTED, zone);
+        },
+        onZoneHover: (zone) => {
+          setHoveredZone(zone);
+        },
+        onPinsProjected: (pins) => {
+          setZonePins(pins);
+        },
+        onContextLost: () => setContextLost(true),
+        onContextRestored: () => setContextLost(false),
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return () => {
+        ownedAdapterRef.current?.dispose();
+        ownedAdapterRef.current = null;
+      };
+    }
 
+    setWebglUnavailable(false);
     engineRef.current = engine;
 
     return () => {
@@ -322,6 +333,28 @@ export function XoneWorld({
         className="absolute inset-0 h-full w-full"
         aria-label="Mô hình tương tác 3D XONE World"
       />
+
+      {/* Graceful fallback if WebGL is unavailable on device/browser */}
+      {webglUnavailable && (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.16), rgba(7, 13, 22, 0.96) 62%)',
+          }}
+        >
+          <div className="max-w-sm rounded-2xl border border-emerald-500/30 bg-[#0b1320]/90 p-5 text-center shadow-2xl">
+            <p className="text-xs font-semibold text-emerald-300">Chế độ tương tác 2D dự phòng</p>
+            <h2 className="mt-1 text-sm font-bold text-white">
+              Thiết bị đang tắt tăng tốc WebGL 3D
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              Bạn vẫn có thể nghe thử âm thanh Web Audio, trộn 4 stems, tính phí B2B, làm trắc
+              nghiệm 30s và xuất thẻ PNG qua các bảng điều khiển bên dưới.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Graceful fallback if WebGL context is lost */}
       {contextLost && (

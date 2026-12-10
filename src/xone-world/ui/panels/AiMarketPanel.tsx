@@ -119,14 +119,28 @@ export function AiMarketPanel({
             </div>
 
             {/* Follow-up workflow routes */}
-            <div className="mt-3 grid grid-cols-3 gap-1.5">
+            <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
               <button
                 type="button"
                 onClick={() =>
                   onNavigateRequest(
-                    '/karaoke-studio',
+                    '/tao-nhac',
+                    'Tạo nhạc AI miễn phí mỗi ngày',
+                    'Viết lời chuẩn nhạc sĩ, chấm 11 tiêu chí AI Critic và xuất thành ca khúc hoàn chỉnh.',
+                  )
+                }
+                className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-1.5 text-[11px] font-medium text-emerald-200 hover:border-emerald-400 hover:text-white"
+              >
+                <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
+                <span className="truncate">Tạo nhạc AI</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateRequest(
+                    '/karaoke',
                     'Karaoke 9:16 Studio',
-                    'Đồng bộ lời Việt khung dọc 9:16 sẵn sàng cho video ngắn.',
+                    'Đồng bộ lời Việt từng chữ và xuất video dọc 9:16 sẵn sàng chia sẻ.',
                   )
                 }
                 className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-400/50 hover:text-white"
@@ -138,29 +152,29 @@ export function AiMarketPanel({
                 type="button"
                 onClick={() =>
                   onNavigateRequest(
-                    '/mv-studio',
-                    'XONE MV Studio',
+                    '/video-studio',
+                    'XONE Video Studio',
                     'Dựng mạch hình ảnh đồng bộ nhịp phách cho bản thu mới.',
                   )
                 }
                 className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-400/50 hover:text-white"
               >
                 <Film className="h-3 w-3 text-emerald-400 shrink-0" />
-                <span className="truncate">MV Studio</span>
+                <span className="truncate">Video Studio</span>
               </button>
               <button
                 type="button"
                 onClick={() =>
                   onNavigateRequest(
-                    '/songwriters-2026',
+                    '/cuoc-thi',
                     'XONE Songwriters 2026',
-                    'Không gian cộng đồng dành cho tác giả lời và người sáng tạo giai điệu.',
+                    'Sân chơi cộng đồng dành cho tác giả lời và người sáng tạo giai điệu.',
                   )
                 }
                 className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-amber-400/50 hover:text-amber-200"
               >
                 <Music className="h-3 w-3 text-amber-300 shrink-0" />
-                <span className="truncate">Songwriters</span>
+                <span className="truncate">Cuộc thi</span>
               </button>
             </div>
           </div>
@@ -231,7 +245,7 @@ export function AiMarketPanel({
           type="button"
           onClick={() =>
             onNavigateRequest(
-              '/ai/tts',
+              '/doc-van-ban',
               'XONE Giọng Đọc AI (TTS)',
               'Tạo lời dẫn tiếng Việt tự nhiên cho thông báo cửa hàng và video thuyết minh.',
             )
@@ -246,7 +260,7 @@ export function AiMarketPanel({
           type="button"
           onClick={() =>
             onNavigateRequest(
-              '/ung-dung',
+              '/tai-app',
               'Ứng dụng XONE MUSIC (Flutter)',
               'Phát nhạc nền thương mại ổn định trên điện thoại & máy tính bảng.',
             )

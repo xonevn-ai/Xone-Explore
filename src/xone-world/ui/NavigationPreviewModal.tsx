@@ -1,6 +1,6 @@
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { useState } from 'react';
-import { XONE_BRAND } from '../core/xoneCatalog';
+import { buildXoneUrl } from '../core/safeUrl';
 
 interface NavigationPreviewModalProps {
   target: {
@@ -19,7 +19,7 @@ export function NavigationPreviewModal({
 
   if (!target) return null;
 
-  const fullUrl = `${XONE_BRAND.domain}${target.path.startsWith('/') ? target.path : `/${target.path}`}`;
+  const fullUrl = buildXoneUrl(target.path);
 
   const handleCopy = async () => {
     try {
@@ -72,8 +72,8 @@ export function NavigationPreviewModal({
         </div>
 
         <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-          Bạn đang trải nghiệm chế độ độc lập của XONE World 3D. Khi tích hợp vào xone.vn, thao tác
-          này sẽ điều hướng trực tiếp trong ứng dụng qua bộ định tuyến SPA.
+          Bạn đang trải nghiệm bản khám phá 3D tương tác miễn phí của XONE Media. Nhấn «Mở trên
+          xone.vn» để trải nghiệm trực tiếp tính năng này.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">

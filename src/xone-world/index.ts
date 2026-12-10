@@ -1,4 +1,5 @@
 export { XoneWorld } from './ui/XoneWorld';
+export { XoneWorldErrorBoundary } from './ui/XoneWorldErrorBoundary';
 export { DemoSandboxAdapter } from './adapters/DemoSandboxAdapter';
 export { createXoneWebAdapter } from './adapters/XoneWebAdapter';
 export type {
