@@ -165,6 +165,50 @@ function createStoneTerraceTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
+  // Subtle Dong Son sun-ray & compass motif on central dark basalt plaza
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(217, 173, 74, 0.22)';
+  for (let i = 0; i < 12; i += 1) {
+    ctx.save();
+    ctx.rotate((i / 12) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -68);
+    ctx.lineTo(6, -74);
+    ctx.lineTo(0, -112);
+    ctx.lineTo(-6, -74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Fine compass tick graduations around inner & mid brass rings
+  ctx.strokeStyle = 'rgba(217, 173, 74, 0.2)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 48; i += 1) {
+    const a = (i / 48) * Math.PI * 2;
+    const inner = i % 4 === 0 ? 228 : 236;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    ctx.lineTo(Math.cos(a) * 252, Math.sin(a) * 252);
+    ctx.stroke();
+  }
+
+  // Minimalist Lac bird silhouettes along outer stone band
+  ctx.fillStyle = 'rgba(217, 173, 74, 0.14)';
+  for (let i = 0; i < 8; i += 1) {
+    ctx.save();
+    ctx.rotate((i / 8) * Math.PI * 2 + Math.PI / 8);
+    ctx.translate(0, -395);
+    ctx.beginPath();
+    ctx.moveTo(-22, 2);
+    ctx.quadraticCurveTo(-2, -12, 22, 0);
+    ctx.quadraticCurveTo(2, 7, -22, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
   // Subtle architectural stone paving rings + brushed-brass inlay circles
   [115, 225, 345, 455].forEach((r, idx) => {
     ctx.beginPath();
@@ -184,6 +228,65 @@ function createStoneTerraceTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.lineTo(cx + Math.cos(a) * 465, cy + Math.sin(a) * 465);
     ctx.stroke();
   }
+
+  return finalizeColorTexture(canvas, maxAnisotropy);
+}
+
+function createLicenseCardTexture(
+  tierName: string,
+  subtitle: string,
+  badge: string,
+  accentHex: string,
+  isTop: boolean,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const w = 384;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, isTop ? '#241b0a' : '#0b1e1b');
+  bg.addColorStop(1, '#071018');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(28, 34, w - 56, 46);
+  ctx.fillStyle = '#071018';
+  ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('KHÔNG ĐỘC QUYỀN', w / 2, 57);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 54px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(tierName, w / 2, 178);
+
+  ctx.fillStyle = accentHex;
+  ctx.font = '700 26px "JetBrains Mono", monospace';
+  ctx.fillText(subtitle, w / 2, 258);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(42, 316);
+  ctx.lineTo(w - 42, 316);
+  ctx.stroke();
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(badge, w / 2, 372);
+
+  ctx.fillStyle = accentHex;
+  ctx.font = '700 18px "JetBrains Mono", monospace';
+  ctx.fillText('XONE.VN · SÀN NHẠC', w / 2, 456);
 
   return finalizeColorTexture(canvas, maxAnisotropy);
 }
@@ -1353,26 +1456,47 @@ export function buildProceduralDiorama(
   });
 
   const aiLicenseCards: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i += 1) {
-    const isTop = i === 3;
+  const licenseTiers = [
+    { tier: 'Creator', sub: '1 kênh cá nhân', badge: 'Master MP3 / WAV', hex: '#34d399', top: false },
+    { tier: 'Cơ bản', sub: 'Thương mại rõ phạm vi', badge: 'Kèm chứng từ điện tử', hex: '#10b981', top: false },
+    { tier: 'Mở rộng', sub: 'Đa nền tảng & dự án', badge: 'Cấp phép đa kênh', hex: '#2dd4bf', top: false },
+    { tier: 'Ưu tiên', sub: 'Gỡ bài khỏi sàn', badge: 'Giữ nguyên HĐ cũ', hex: '#facc15', top: true },
+  ];
+  licenseTiers.forEach((tierSpec, i) => {
+    const tex = createLicenseCardTexture(
+      tierSpec.tier,
+      tierSpec.sub,
+      tierSpec.badge,
+      tierSpec.hex,
+      tierSpec.top,
+      maxAnisotropy,
+    );
+    textures.push(tex);
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: tierSpec.top ? 0xfacc15 : 0x10b981,
+      emissive: tierSpec.top ? 0xca8a04 : 0x059669,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.72,
+    });
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: 0.42,
+      roughness: 0.28,
+      metalness: 0.18,
+    });
     const card = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.94, 0.035),
-      new THREE.MeshStandardMaterial({
-        color: isTop ? 0xfacc15 : 0x34d399,
-        emissive: isTop ? 0xca8a04 : 0x059669,
-        emissiveIntensity: 0.62,
-        transparent: true,
-        opacity: 0.78,
-        roughness: 0.15,
-        metalness: 0.5,
-      }),
+      new THREE.BoxGeometry(0.76, 1.02, 0.036),
+      [rimMat, rimMat, rimMat, rimMat, faceMat, faceMat],
     );
     const angle = (i / 4) * Math.PI * 2;
     card.position.set(Math.cos(angle) * 2.15, 1.8 + (i % 2) * 0.42, Math.sin(angle) * 2.15);
     card.lookAt(0, card.position.y, 0);
     aiGroup.add(card);
     aiLicenseCards.push(card);
-  }
+  });
   islandGroup.add(aiGroup);
 
   // =========================================================================

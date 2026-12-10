@@ -5,10 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>XONE World 3D — Tổ Hợp Trải Nghiệm Tương Tác XONE Media</title>
     <meta name="theme-color" content="#070d16" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="author" content="XONE Media" />
+    <meta
+      name="keywords"
+      content="XONE Media, XONE World 3D, nhạc nền B2B, nhạc bản quyền quán cafe, nhạc bản quyền nhà hàng, âm nhạc không độc quyền, sàn nhạc Việt Nam, Audio Studio, phòng thu AI trên trình duyệt, Bến Trống Đồng 3D, Three.js, WebGL, Web Audio"
+    />
+    <link rel="canonical" href="https://xonevn-ai.github.io/Xone-Explore/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta
       name="description"
-      content="Tổ hợp trải nghiệm tương tác 3D giới thiệu hệ sinh thái âm nhạc B2B, phòng thu AI trên thiết bị, sàn nhạc không độc quyền và không gian di sản Bến Trống Đồng của XONE Media."
+      content="Tổ hợp trải nghiệm tương tác 3D miễn phí giới thiệu hệ sinh thái âm nhạc XONE Media (xone.vn): 11 không gian nhạc nền B2B, Audio Studio & 8 công cụ AI cục bộ, Sàn Nhạc không độc quyền và không gian di sản Bến Trống Đồng 3D."
     />
     <meta property="og:site_name" content="XONE Media" />
     <meta property="og:url" content="https://xonevn-ai.github.io/Xone-Explore/" />
@@ -21,8 +28,44 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="vi_VN" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="XONE World 3D — Tổ Hợp Trải Nghiệm Tương Tác XONE Media" />
+    <meta
+      name="twitter:description"
+      content="Bản đồ tương tác 3D hệ sinh thái âm nhạc XONE Media (xone.vn): 11 không gian B2B, Audio Studio 4 Stems, Sàn Nhạc không độc quyền và Bến Trống Đồng 3D."
+    />
     <meta name="twitter:image" content="https://xonevn-ai.github.io/Xone-Explore/og-preview.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "XONE World 3D — Tổ Hợp Trải Nghiệm Tương Tác XONE Media",
+            "url": "https://xonevn-ai.github.io/Xone-Explore/",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Web",
+            "isAccessibleForFree": true,
+            "inLanguage": "vi",
+            "description": "Ứng dụng 3D tương tác mã nguồn mở giới thiệu hệ sinh thái âm nhạc B2B, Audio Studio, Sàn Nhạc không độc quyền và không gian di sản Bến Trống Đồng 3D của XONE Media.",
+            "image": "https://xonevn-ai.github.io/Xone-Explore/og-preview.jpg",
+            "publisher": {
+              "@id": "https://xone.vn/#organization"
+            }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://xone.vn/#organization",
+            "name": "XONE Media",
+            "url": "https://xone.vn",
+            "sameAs": [
+              "https://github.com/xonevn-ai/Xone-Explore"
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -32,6 +75,21 @@
   </head>
   <body class="bg-[#070d16] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100 overflow-hidden">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:720px;margin:2rem auto;padding:1.5rem;font-family:sans-serif;line-height:1.6">
+        <h1>XONE World 3D — Tổ Hợp Trải Nghiệm Tương Tác XONE Media</h1>
+        <p>
+          Khám phá hệ sinh thái âm nhạc Việt <strong>XONE Media</strong> qua bản đồ đảo nổi 3D với 5 phân khu tương tác:
+        </p>
+        <ul>
+          <li><a href="https://xone.vn">Trung tâm XONE Hub</a> — tổng quan hệ sinh thái âm nhạc XONE.</li>
+          <li><a href="https://xone.vn/giai-phap">Không gian B2B (11 ngành hàng)</a> — giải pháp nhạc nền thương mại không độc quyền, rõ phạm vi.</li>
+          <li><a href="https://xone.vn/audio-studio">Audio Studio &amp; 8 công cụ AI cục bộ</a> — tách 4 Stems và xử lý âm thanh ngay trên trình duyệt.</li>
+          <li><a href="https://xone.vn/tao-nhac">Sáng tạo AI</a> &amp; <a href="https://xone.vn/san-nhac">Sàn Nhạc XONE</a> — cấp phép sử dụng nhạc không độc quyền cho nhà sáng tạo và doanh nghiệp.</li>
+          <li><a href="https://xone.vn/giai-tri/ben-trong-dong">Bến Trống Đồng 3D</a> &amp; <a href="https://xone.vn/ve-xone">Về XONE Media</a> — không gian di sản và câu chuyện sản phẩm.</li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
