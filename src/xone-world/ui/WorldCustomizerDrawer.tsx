@@ -90,12 +90,14 @@ export function WorldCustomizerDrawer({
   const windDeg = Math.round(((customization.windDirectionDeg % 360) + 360) % 360);
   const windCompassLabel = getVietnameseCompassLabel(windDeg);
   const waveSpeedRounded = Number(customization.waveSpeed.toFixed(1));
+  const waveAmplitudeRounded = Number(customization.waveAmplitude.toFixed(1));
   const isDefault =
     customization.skyPreset === DEFAULT_WORLD_CUSTOMIZATION.skyPreset &&
     customization.weatherMode === DEFAULT_WORLD_CUSTOMIZATION.weatherMode &&
     Math.abs(customization.windStrength - DEFAULT_WORLD_CUSTOMIZATION.windStrength) < 0.01 &&
     Math.abs(customization.windDirectionDeg - DEFAULT_WORLD_CUSTOMIZATION.windDirectionDeg) < 1 &&
     Math.abs(customization.waveSpeed - DEFAULT_WORLD_CUSTOMIZATION.waveSpeed) < 0.05 &&
+    Math.abs(customization.waveAmplitude - DEFAULT_WORLD_CUSTOMIZATION.waveAmplitude) < 0.05 &&
     customization.spaceTheme === DEFAULT_WORLD_CUSTOMIZATION.spaceTheme &&
     customization.hubVariant === DEFAULT_WORLD_CUSTOMIZATION.hubVariant &&
     customization.b2bVariant === DEFAULT_WORLD_CUSTOMIZATION.b2bVariant &&
@@ -375,36 +377,70 @@ export function WorldCustomizerDrawer({
               </div>
             </section>
 
-            {/* Water Wave Speed Control */}
-            <section className="rounded-xl border border-slate-800/90 bg-slate-900/55 p-3">
-              <div className="flex items-center justify-between text-xs">
-                <label
-                  htmlFor="xone-wave-speed-slider"
-                  className="inline-flex items-center gap-1.5 font-semibold text-slate-200"
-                >
-                  <Waves className="h-3.5 w-3.5 text-amber-300" />
-                  <span>Tốc độ sóng nước vịnh</span>
-                </label>
-                <span className="font-mono-num text-xs font-semibold text-amber-300">
-                  {waveSpeedRounded.toFixed(1)}×
-                </span>
+            {/* Water Wave Speed & Wave Amplitude Controls */}
+            <section className="space-y-3 rounded-xl border border-slate-800/90 bg-slate-900/55 p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <Waves className="h-3.5 w-3.5 text-amber-300" />
+                <span>Sóng nước & Phản chiếu mặt vịnh</span>
               </div>
-              <input
-                id="xone-wave-speed-slider"
-                type="range"
-                min={2}
-                max={20}
-                step={1}
-                value={Math.round(waveSpeedRounded * 10)}
-                onChange={(e) =>
-                  onUpdateCustomization({ waveSpeed: Number(e.target.value) / 10 })
-                }
-                className="mt-2.5 h-2 w-full cursor-pointer accent-amber-400"
-              />
-              <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-                <span>Êm ả (0.2×)</span>
-                <span>Tiêu chuẩn (1.0×)</span>
-                <span>Sóng mạnh (2.0×)</span>
+
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="xone-wave-speed-slider" className="font-semibold text-slate-200">
+                    Tốc độ sóng nước
+                  </label>
+                  <span className="font-mono-num text-xs font-semibold text-amber-300">
+                    {waveSpeedRounded.toFixed(1)}×
+                  </span>
+                </div>
+                <input
+                  id="xone-wave-speed-slider"
+                  type="range"
+                  min={2}
+                  max={20}
+                  step={1}
+                  value={Math.round(waveSpeedRounded * 10)}
+                  onChange={(e) =>
+                    onUpdateCustomization({ waveSpeed: Number(e.target.value) / 10 })
+                  }
+                  className="mt-2 h-2 w-full cursor-pointer accent-amber-400"
+                />
+                <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                  <span>Êm ả (0.2×)</span>
+                  <span>Tiêu chuẩn (1.0×)</span>
+                  <span>Nhanh (2.0×)</span>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800/80 pt-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label
+                    htmlFor="xone-wave-amplitude-slider"
+                    className="font-semibold text-slate-200"
+                  >
+                    Biên độ dao động sóng
+                  </label>
+                  <span className="font-mono-num text-xs font-semibold text-emerald-300">
+                    {waveAmplitudeRounded.toFixed(1)}×
+                  </span>
+                </div>
+                <input
+                  id="xone-wave-amplitude-slider"
+                  type="range"
+                  min={2}
+                  max={20}
+                  step={1}
+                  value={Math.round(waveAmplitudeRounded * 10)}
+                  onChange={(e) =>
+                    onUpdateCustomization({ waveAmplitude: Number(e.target.value) / 10 })
+                  }
+                  className="mt-2 h-2 w-full cursor-pointer accent-emerald-400"
+                />
+                <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                  <span>Phẳng lặng (0.2×)</span>
+                  <span>Tiêu chuẩn (1.0×)</span>
+                  <span>Sóng lớn (2.0×)</span>
+                </div>
               </div>
             </section>
 

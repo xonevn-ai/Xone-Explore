@@ -349,6 +349,7 @@ export const DEFAULT_WORLD_CUSTOMIZATION: WorldCustomizationState = {
   windStrength: 0.45,
   windDirectionDeg: 45,
   waveSpeed: 1.0,
+  waveAmplitude: 1.0,
   spaceTheme: 'heritage_bay',
   hubVariant: 'x_gate_vinyl',
   b2bVariant: 'cafe_acoustic',

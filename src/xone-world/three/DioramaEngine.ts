@@ -194,6 +194,8 @@ export class DioramaEngine {
   private targetHemiIntensity = 0.92;
   private targetRimIntensity = 0.95;
   private targetFogDensity = 0.011;
+  private targetEnvIntensity = 1.48;
+  private targetExposure = 1.14;
 
   // Smooth cubic camera fly-to
   private flyActive = false;
@@ -635,20 +637,30 @@ export class DioramaEngine {
     _targetHemiSky.set(sky.hemiSkyHex);
     _targetHemiGround.set(sky.hemiGroundHex);
     _targetRimColor.set(sky.rimHex);
-    this.targetSunIntensity = sky.sunIntensity;
-    this.targetHemiIntensity = sky.hemiIntensity;
-    this.targetRimIntensity = sky.rimIntensity;
+    const isHeritageBay = next.spaceTheme === 'heritage_bay';
+    this.targetSunIntensity = sky.sunIntensity * (isHeritageBay ? 1.08 : 1.0);
+    this.targetHemiIntensity = sky.hemiIntensity * (isHeritageBay ? 1.08 : 1.0);
+    this.targetRimIntensity = sky.rimIntensity * (isHeritageBay ? 1.18 : 1.0);
     this.targetFogDensity = sky.fogDensity;
+    this.targetEnvIntensity = isHeritageBay
+      ? 1.48
+      : next.spaceTheme === 'night_mirror'
+        ? 1.28
+        : next.spaceTheme === 'tropical_garden'
+          ? 1.22
+          : 1.14;
+    this.targetExposure = isHeritageBay ? 1.14 : 1.08;
     this.keyLight.position.set(sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2]);
     this.windSystem.setShowSkyLanterns(sky.showSkyLanterns);
     this.fireworksSystem.setSkyPreset(next.skyPreset);
 
-    // Weather, Wind Direction & Wave Speed
+    // Weather, Wind Direction, Wave Speed & Wave Amplitude
     this.windSystem.setWeatherMode(next.weatherMode);
     this.windSystem.setWindStrength(next.windStrength);
     this.windSystem.setWindDirectionDeg(next.windDirectionDeg);
     this.skyWater.setWindDirectionDeg(next.windDirectionDeg);
     this.skyWater.setWaveSpeed(next.waveSpeed);
+    this.skyWater.setWaveAmplitude(next.waveAmplitude);
 
     // Space Environment Theme
     this.skyWater.applySpaceTheme(next.spaceTheme, next.skyPreset);
@@ -870,6 +882,23 @@ export class DioramaEngine {
       3.0,
       delta,
     );
+    this.scene.environmentIntensity = THREE.MathUtils.damp(
+      this.scene.environmentIntensity,
+      this.targetEnvIntensity,
+      3.0,
+      delta,
+    );
+    this.renderer.toneMappingExposure = THREE.MathUtils.damp(
+      this.renderer.toneMappingExposure,
+      this.targetExposure,
+      3.0,
+      delta,
+    );
+    if (this.customization.spaceTheme === 'heritage_bay' && !isBatterySaver) {
+      this.scene.environmentRotation.y =
+        (this.scene.environmentRotation.y + delta * 0.018 * this.customization.waveSpeed) %
+        (Math.PI * 2);
+    }
     this.skyWater.syncSunLight(this.keyLight.position, this.keyLight.color);
 
     _currentB2bColor.lerp(_targetB2bColor, lerpAlpha);

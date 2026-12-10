@@ -281,6 +281,7 @@ export class SkyWaterSystem {
     uWaterTime: { value: 0 },
     uWindDir: { value: new THREE.Vector2(Math.sin(Math.PI / 4), -Math.cos(Math.PI / 4)) },
     uWaveSpeed: { value: 1.0 },
+    uWaveAmplitude: { value: 1.0 },
     uSunDir: { value: new THREE.Vector3(-24, 11, -18).normalize() },
     uSunColor: { value: new THREE.Color('#ffbe6b') },
     uShallowColor: { value: new THREE.Color('#155e63') },
@@ -302,6 +303,7 @@ export class SkyWaterSystem {
   private stageBeamsEnabled = true;
   private waterAnimEnabled = true;
   private waveSpeed = 1.0;
+  private waveAmplitude = 1.0;
   private windDirX = Math.sin(THREE.MathUtils.degToRad(45));
   private windDirZ = -Math.cos(THREE.MathUtils.degToRad(45));
   private waterPhase = 0;
@@ -328,17 +330,19 @@ export class SkyWaterSystem {
 
     this.waterMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color('#0c2738'),
-      roughness: 0.085,
-      metalness: 0.56,
+      roughness: 0.055,
+      metalness: 0.62,
       ior: 1.333,
-      reflectivity: 0.95,
+      reflectivity: 1.0,
+      specularIntensity: 1.0,
+      specularColor: new THREE.Color('#fff5db'),
       clearcoat: isSoftwareGl ? 0 : 1.0,
-      clearcoatRoughness: 0.055,
+      clearcoatRoughness: 0.035,
       clearcoatNormalMap: isSoftwareGl ? null : this.waterNormalB,
       clearcoatNormalScale: new THREE.Vector2(0.28, 0.28),
       normalMap: this.waterNormalA,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      envMapIntensity: 1.95,
+      envMapIntensity: 2.35,
     });
 
     const waterUniforms = this.waterUniforms;
@@ -346,6 +350,7 @@ export class SkyWaterSystem {
       shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
       shader.uniforms.uWindDir = waterUniforms.uWindDir;
       shader.uniforms.uWaveSpeed = waterUniforms.uWaveSpeed;
+      shader.uniforms.uWaveAmplitude = waterUniforms.uWaveAmplitude;
       shader.uniforms.uSunDir = waterUniforms.uSunDir;
       shader.uniforms.uSunColor = waterUniforms.uSunColor;
       shader.uniforms.uShallowColor = waterUniforms.uShallowColor;
@@ -353,17 +358,38 @@ export class SkyWaterSystem {
       shader.uniforms.uHeritageBoost = waterUniforms.uHeritageBoost;
 
       shader.vertexShader =
-        'varying vec3 vWaterWorldPos;\n' +
-        shader.vertexShader.replace(
-          '#include <worldpos_vertex>',
-          `#include <worldpos_vertex>
-          vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
-        );
+        `uniform float uWaterTime;
+        uniform vec2 uWindDir;
+        uniform float uWaveAmplitude;
+        uniform float uHeritageBoost;
+        varying vec3 vWaterWorldPos;\n` +
+        shader.vertexShader
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            {
+              vec2 wPosXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+              float radialR = length(wPosXZ);
+              float bayMask = smoothstep(8.2, 13.5, radialR) * smoothstep(106.0, 48.0, radialR);
+              vec2 wDir = normalize(uWindDir + vec2(0.0001, 0.0));
+              vec2 wCross = vec2(-wDir.y * 0.68 + wDir.x * 0.73, wDir.x * 0.68 + wDir.y * 0.73);
+              float swellA = sin(dot(wPosXZ, wDir) * 0.42 - uWaterTime * 1.85);
+              float swellB = cos(dot(wPosXZ, wCross) * 0.58 - uWaterTime * 2.25);
+              float swellHeight = (swellA * 0.62 + swellB * 0.38) * 0.16 * uWaveAmplitude * bayMask * (0.55 + 0.45 * uHeritageBoost);
+              transformed.y += swellHeight;
+            }`,
+          )
+          .replace(
+            '#include <worldpos_vertex>',
+            `#include <worldpos_vertex>
+            vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+          );
 
       shader.fragmentShader =
         `uniform float uWaterTime;
         uniform vec2 uWindDir;
         uniform float uWaveSpeed;
+        uniform float uWaveAmplitude;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uShallowColor;
@@ -377,8 +403,9 @@ export class SkyWaterSystem {
             vec3 wViewDir = normalize(cameraPosition - vWaterWorldPos);
             vec2 wp = vWaterWorldPos.xz;
             float wTime = uWaterTime;
+            float ampFactor = 0.32 + 0.68 * uWaveAmplitude;
 
-            // Dual directional wave interference aligned to wind direction & wave speed
+            // Dual directional wave interference aligned to wind direction, wave speed & amplitude
             vec2 dA = normalize(uWindDir + vec2(0.0001, 0.0));
             vec2 dB = vec2(-dA.y * 0.65 + dA.x * 0.76, dA.x * 0.65 + dA.y * 0.76);
             float w1 = sin(dot(wp, dA) * 0.72 - wTime * 2.1 + cos(dot(wp, dB) * 0.42 + wTime * 1.1));
@@ -386,52 +413,53 @@ export class SkyWaterSystem {
             float w3 = sin(dot(wp, dA * 1.65 - dB * 0.9) * 1.45 - wTime * 3.4);
 
             vec3 waveN = normalize(vec3(
-              (w1 * 0.14 + w3 * 0.09) * dA.x + w2 * 0.12 * dB.x,
+              ((w1 * 0.15 + w3 * 0.095) * dA.x + w2 * 0.125 * dB.x) * ampFactor,
               1.0,
-              (w1 * 0.14 + w3 * 0.09) * dA.y + w2 * 0.12 * dB.y
+              ((w1 * 0.15 + w3 * 0.095) * dA.y + w2 * 0.125 * dB.y) * ampFactor
             ));
 
-            // Grazing-angle sky Fresnel reflection boost
+            // Grazing-angle sky Fresnel & mirror reflection sheen
             float ndotv = clamp(dot(waveN, wViewDir), 0.0, 1.0);
-            float fresnel = pow(1.0 - ndotv, 3.2);
+            float fresnel = pow(1.0 - ndotv, 3.0);
+            float mirrorSheen = pow(1.0 - ndotv, 5.2);
 
             // Crisp sun/moon specular glitter dancing over Heritage Bay ripples
             vec3 sunL = normalize(uSunDir);
             vec3 halfVec = normalize(sunL + wViewDir);
-            float specBroad = pow(max(dot(waveN, halfVec), 0.0), 38.0);
-            float specSparkle = pow(max(dot(waveN, halfVec), 0.0), 180.0);
-            float glitterMask = smoothstep(0.32, 0.92, (w1 * 0.5 + 0.5) * (w3 * 0.5 + 0.5) + 0.28);
+            float specBroad = pow(max(dot(waveN, halfVec), 0.0), 42.0);
+            float specSparkle = pow(max(dot(waveN, halfVec), 0.0), 210.0);
+            float glitterMask = smoothstep(0.28, 0.9, (w1 * 0.5 + 0.5) * (w3 * 0.5 + 0.5) + 0.25 * ampFactor);
 
             // Coastal emerald shallows & sunlit caustic veins encircling the island
             float radialDist = length(wp);
-            float shoreBand = smoothstep(26.0, 9.5, radialDist) * smoothstep(6.2, 10.2, radialDist);
+            float shoreBand = smoothstep(28.0, 9.5, radialDist) * smoothstep(6.2, 10.2, radialDist);
             float caustic = pow(
               clamp(
                 0.5 + 0.5 * sin(dot(wp, dA) * 1.35 - wTime * 1.9) * cos(dot(wp, dB) * 1.45 + wTime * 1.5),
                 0.0,
                 1.0
               ),
-              2.4
+              2.2
             );
 
             // Warm golden shimmer from Bến Trống Đồng cove & pier lights
             float coveDist = length(wp - vec2(6.2, 5.8));
-            float coveGlow = smoothstep(13.5, 2.2, coveDist) * (0.65 + 0.35 * sin(wTime * 2.2 + w2 * 2.0));
+            float coveGlow = smoothstep(14.5, 2.2, coveDist) * (0.65 + 0.35 * sin(wTime * 2.2 + w2 * 2.0));
 
             float hBoost = uHeritageBoost;
             vec3 bayGlow = vec3(0.0);
-            bayGlow += uFresnelColor * fresnel * (0.16 + 0.34 * hBoost);
-            bayGlow += uSunColor * (specBroad * (0.28 + 0.4 * hBoost) + specSparkle * glitterMask * (0.85 + 1.05 * hBoost));
-            bayGlow += uShallowColor * shoreBand * (0.12 + caustic * 0.3) * (0.35 + 0.85 * hBoost);
-            bayGlow += vec3(1.0, 0.78, 0.32) * coveGlow * 0.26 * hBoost;
+            bayGlow += uFresnelColor * (fresnel * (0.18 + 0.38 * hBoost) + mirrorSheen * 0.28 * hBoost);
+            bayGlow += uSunColor * (specBroad * (0.3 + 0.45 * hBoost) + specSparkle * glitterMask * (0.95 + 1.25 * hBoost));
+            bayGlow += uShallowColor * shoreBand * (0.14 + caustic * 0.34 * ampFactor) * (0.35 + 0.9 * hBoost);
+            bayGlow += vec3(1.0, 0.78, 0.32) * coveGlow * 0.28 * hBoost;
 
             totalEmissiveRadiance += bayGlow;
           }`,
         );
     };
-    this.waterMat.customProgramCacheKey = () => 'xone_heritage_bay_water_v2';
+    this.waterMat.customProgramCacheKey = () => 'xone_heritage_bay_water_v3';
 
-    const waterGeo = new THREE.CircleGeometry(112, 72);
+    const waterGeo = new THREE.RingGeometry(0.1, 112, 72, 36);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     this.waterMesh.position.y = -0.22;
@@ -543,15 +571,16 @@ export class SkyWaterSystem {
       this.waterUniforms.uHeritageBoost.value = 0.55;
       this.waterBounceLight.intensity = 1.5;
     } else {
-      // heritage_bay — heightened luminous emerald-gold reflections, crisp Fresnel & sunlit caustics
+      // heritage_bay — heightened luminous IBL mirror gloss, crisp Fresnel & sunlit caustics
       this.waterMat.color.set(sky.waterDeepHex);
-      this.waterMat.roughness = 0.085;
-      this.waterMat.metalness = 0.56;
-      this.waterMat.clearcoatRoughness = 0.055;
+      this.waterMat.roughness = 0.055;
+      this.waterMat.metalness = 0.62;
+      this.waterMat.clearcoatRoughness = 0.035;
+      this.waterMat.specularColor.set(sky.sunHex);
       this.waterMat.normalScale.set(0.42, 0.42);
-      this.waterMat.envMapIntensity = 2.05;
+      this.waterMat.envMapIntensity = 2.35;
       this.waterUniforms.uHeritageBoost.value = 1.0;
-      this.waterBounceLight.intensity = 2.4;
+      this.waterBounceLight.intensity = 2.65;
     }
   }
 
@@ -565,6 +594,11 @@ export class SkyWaterSystem {
   public setWaveSpeed(speed: number): void {
     this.waveSpeed = THREE.MathUtils.clamp(speed, 0.2, 2.0);
     this.waterUniforms.uWaveSpeed.value = this.waveSpeed;
+  }
+
+  public setWaveAmplitude(amplitude: number): void {
+    this.waveAmplitude = THREE.MathUtils.clamp(amplitude, 0.2, 2.0);
+    this.waterUniforms.uWaveAmplitude.value = this.waveAmplitude;
   }
 
   public syncSunLight(position: THREE.Vector3, color: THREE.Color): void {
@@ -592,7 +626,7 @@ export class SkyWaterSystem {
     audioEnergy: number,
     reducedMotion: boolean,
   ): void {
-    // Animate dual water ripple normal maps smoothly along wind direction & wave speed
+    // Animate dual water ripple normal maps smoothly along wind direction, wave speed & amplitude
     if (this.waterAnimEnabled && !reducedMotion) {
       const effectiveSpeed = (0.032 + windStrength * 0.075) * this.waveSpeed;
       this.waterPhase += delta * this.waveSpeed;
@@ -611,18 +645,20 @@ export class SkyWaterSystem {
       this.waterNormalB.offset.y =
         (this.waterNormalB.offset.y - delta * effectiveSpeed * 0.68 * crossZ) % 1;
 
-      const waveChop = 0.78 + this.waveSpeed * 0.24;
+      const waveChop = (0.65 + this.waveSpeed * 0.2) * (0.45 + this.waveAmplitude * 0.55);
       const rippleScale =
         this.activeSpaceTheme === 'night_mirror' || this.activeSpaceTheme === 'concert_arena'
           ? (0.07 + windStrength * 0.08) * waveChop
           : (0.24 + windStrength * 0.42) * waveChop;
       this.waterMat.normalScale.set(rippleScale, rippleScale);
-      this.waterMat.clearcoatNormalScale.set(rippleScale * 0.62, rippleScale * 0.62);
+      this.waterMat.clearcoatNormalScale.set(rippleScale * 0.65, rippleScale * 0.65);
 
-      // Gentle caustic shimmer on Heritage Bay water bounce light
+      // Dynamic glossy shimmer on Heritage Bay water reflection & bounce light
       if (this.activeSpaceTheme === 'heritage_bay') {
+        const glossPulse = Math.sin(this.waterPhase * 2.1) * 0.14 * this.waveAmplitude;
+        this.waterMat.envMapIntensity = 2.35 + glossPulse + audioEnergy * 0.28;
         this.waterBounceLight.intensity =
-          2.25 + Math.sin(this.waterPhase * 2.1) * 0.35 + audioEnergy * 0.45;
+          2.55 + Math.sin(this.waterPhase * 2.1) * 0.4 * this.waveAmplitude + audioEnergy * 0.5;
       }
     }
 
